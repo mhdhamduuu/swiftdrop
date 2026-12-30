@@ -1,6 +1,6 @@
 # Installing SwiftDrop on iPad / iPhone (IPA guide)
 
-The iPad / iPhone app is a **tiny native wrapper** (well under 1 MB) around the same
+The iPad / iPhone app is a **tiny native wrapper** (82,785 bytes — about 81 KB) around the same
 SwiftDrop web app you already use in the browser: the exact same transfer engine,
 plus iPad-friendly touches (native share sheet for received files, in-app photo/video
 preview, alerts that actually work, offline screen).
@@ -50,7 +50,10 @@ Get-FileHash .\SwiftDrop.ipa -Algorithm SHA256
 Get-Content .\SwiftDrop.ipa.sha256
 ```
 
-Both hashes must match. The SHA-256 of the IPA is also printed on the release page.
+Both hashes must match. Current version 1.0.0 SHA-256:
+`ceb4d1a19d340774b7ed34a544a6c190e20b9974f57af6ee373fcdaf8f2fdfa7`
+(also at https://swiftdrop.area-directory.workers.dev/SwiftDrop.ipa.sha256 and on the
+release page).
 
 ---
 

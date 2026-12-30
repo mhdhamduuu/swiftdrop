@@ -16,6 +16,7 @@ on:
     paths-ignore:
       - "**.md"
       - "public/*.ipa"
+      - "public/*.sha256"
       - "screenshots/**"
       - "dist/**"
 

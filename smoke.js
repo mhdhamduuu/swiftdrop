@@ -124,5 +124,30 @@ if (fs.existsSync(iosPlist)) {
   ok(!fs.existsSync(wf) || fs.readFileSync(wf, "utf8").includes("ios"), "workflow builds the iOS project");
 }
 
+// 7. the downloadable IPA is present, tiny, and matches its published SHA-256
+const crypto = require("crypto");
+const ipaPath = path.join(__dirname, "public", "SwiftDrop.ipa");
+const shaPath = path.join(__dirname, "public", "SwiftDrop.ipa.sha256");
+ok(fs.existsSync(ipaPath), "public/SwiftDrop.ipa exists (run tools/build-ipa.ps1 after iOS changes)");
+if (fs.existsSync(ipaPath)) {
+  const ipa = fs.readFileSync(ipaPath);
+  ok(ipa.length > 20000 && ipa.length < 1024 * 1024, "SwiftDrop.ipa stays under 1 MB (very lightweight): " + ipa.length + " bytes");
+  ok(ipa[0] === 0x50 && ipa[1] === 0x4b, "SwiftDrop.ipa is a ZIP archive");
+  const digest = crypto.createHash("sha256").update(ipa).digest("hex");
+  ok(fs.existsSync(shaPath), "public/SwiftDrop.ipa.sha256 exists");
+  if (fs.existsSync(shaPath)) {
+    const listed = fs.readFileSync(shaPath, "utf8").trim().split(/\s+/)[0].toLowerCase();
+    ok(listed === digest, "SwiftDrop.ipa.sha256 matches the IPA (" + digest + ")");
+  }
+  const distIpa = path.join(__dirname, "dist", "SwiftDrop.ipa");
+  if (fs.existsSync(distIpa)) {
+    const distDigest = crypto.createHash("sha256").update(fs.readFileSync(distIpa)).digest("hex");
+    ok(distDigest === digest, "public/SwiftDrop.ipa matches dist/SwiftDrop.ipa");
+  }
+  const readme = fs.readFileSync(path.join(__dirname, "README.md"), "utf8");
+  ok(readme.includes(digest.slice(0, 12)), "README lists the current IPA SHA-256");
+}
+
 console.log(fails.length ? "SMOKE FAIL\n" + fails.join("\n") : "SMOKE PASS");
+process.exit(fails.length ? 1 : 0);
 process.exit(fails.length ? 1 : 0);
