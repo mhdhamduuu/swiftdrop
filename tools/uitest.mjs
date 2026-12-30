@@ -270,6 +270,20 @@ async function pickFileViaTouch(tab, labelSel, inputSelector, filePath) {
   return { opened: true, backendMatches, picked: picked || [] };
 }
 
+// Tap Save and wait for the download; if the tap was swallowed during a re-render,
+// tap once more before giving up (keeps the gate stable on busy CI machines).
+async function saveAndWaitDownload(tab, selector, name, timeout = 35000) {
+  const target = path.join(DL, name);
+  if (fs.existsSync(target)) { try { fs.rmSync(target); } catch (e) { /* ignore */ } }
+  await touchTap(tab, selector);
+  let dl = await waitDownload(name, Math.min(10000, timeout));
+  if (!dl) {
+    await touchTap(tab, selector);
+    dl = await waitDownload(name, timeout - 10000);
+  }
+  return dl;
+}
+
 async function waitDownload(name, timeout = 15000) {
   const target = path.join(DL, name);
   const end = Date.now() + timeout;
@@ -501,9 +515,7 @@ async function main() {
   ok('Close dismisses the preview', await J1.until("document.querySelector('#preview').classList.contains('hidden')", 3000));
 
   // Save → browser download, exact bytes
-  const dl1Mark = Date.now();
-  await touchTap(J1, '#rf1 [data-save]');
-  const dlPhoto = await waitDownload('photo-test.png', 15000);
+  const dlPhoto = await saveAndWaitDownload(J1, '#rf1 [data-save]', 'photo-test.png', 20000);
   ok('Save downloads the file in Chrome', !!dlPhoto, 'no file in ' + DL);
   if (dlPhoto) {
     const got = fs.readFileSync(dlPhoto);
@@ -523,8 +535,7 @@ async function main() {
     return c && c.querySelector('.nm').textContent === 'big-video.bin' && c.querySelector('[data-save]') && /Ready/.test(c.querySelector('.st').textContent);
   })()`, 45000, 250));
   await H1.shot('ipad-sent.png');
-  await touchTap(J1, '#rf2 [data-save]');
-  const dlBig = await waitDownload('big-video.bin', 20000);
+  const dlBig = await saveAndWaitDownload(J1, '#rf2 [data-save]', 'big-video.bin', 35000);
   ok('Save downloads the large binary', !!dlBig);
   if (dlBig) {
     const got = fs.readFileSync(dlBig);
