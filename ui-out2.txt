@@ -1,0 +1,85 @@
+SwiftDrop UI test → http://127.0.0.1:8787
+  ✓ the app document answers 200
+  ✓ the served page is the new build (native bridge + IPA link)
+  ✗ SwiftDrop.ipa is downloadable from the site — {"status":404,"bytes":9,"zip":false,"sha":"907ba78b4545338d3539683e63ecb51cf51c10adc9dabd86e92bd52339f298b9"}
+  ✗ SwiftDrop.ipa is tiny (under 1 MB) — 9
+  ✓ page boots (WebRTC present, app screen visible)
+  ✓ title mentions SwiftDrop
+  ✓ iPad experience: Folder picker hidden on iOS
+  ✓ iPad hint text is shown
+  ✓ legacy browser banner is hidden on a capable browser
+  ✓ iPad portrait has no horizontal overflow
+  ✓ home buttons meet the 44px touch target
+  ✓ home buttons use touch-action: manipulation
+  ✓ iPad landscape has no horizontal overflow
+  ✓ How-it-works modal opens on tap
+  ✓ help modal links the IPA download and states iOS 14.3+
+  ✓ help modal closes on tap
+  ✓ footer offers the IPA download
+  ✓ [browser] Create a session opens the host screen
+  ✓ [browser] session code is 6 unambiguous characters
+  ✓ [browser] Join opens the join screen
+  ✓ [browser] join code field is focused synchronously on tap
+  ✓ [browser] code input upper-cases typed text
+  ✓ [browser] join code input font is 16px+ (no iOS zoom)
+  ✓ [browser] host connects after joining (live Worker relay + WebRTC)
+  ✓ [browser] joiner connects
+  ✓ [browser] host chip reads Connected
+  ✓ [browser] peer is recognised as an iPad from the UA
+  ✓ [browser] join code field is blurred after connecting (keyboard dismissed)
+  ✓ [browser] auto-save is off by default in this test
+  ✓ transfer buttons meet the 44px touch target
+  ✓ transfer buttons use touch-action: manipulation
+  ✓ pickers are <label> wrapping a real file input
+  ✓ file input is an invisible overlay exactly covering its label
+  ✓ touching the Photos & videos label opens the file chooser
+  ✓ the chooser is the pickMedia input (native label tap, no JS click)
+  ✓ the picked photo reaches the app via the input change event
+  ✓ sender reports the photo as sent
+  ✓ receiver gets the photo card
+  ✓ photo card offers View + Save
+  ✓ View opens the in-page preview overlay
+  ✓ preview renders the real photo (256x256 decoded)
+  ✓ preview title shows the file name
+  ✓ Close dismisses the preview
+  ✓ Save downloads the file in Chrome
+  ✓ downloaded photo is byte-identical to the original
+  ✓ photo card status becomes Saved
+  ✓ touching the Any files label opens the file chooser
+  ✓ sender sends the large binary (64 KiB WebKit-sized chunks)
+  ✓ receiver gets the large binary card
+  ✓ Save downloads the large binary
+  ✓ downloaded binary is byte-identical (2.75 MiB, SHA-256 match)
+  ✓ Text tab opens on tap
+  ✓ Text tab opens on the receiver
+  ✓ textarea font is 16px+ (no iOS zoom)
+  ✓ note arrives on the other device
+  ✓ note shows as sent on the sender
+  ✓ [native] the bridge mock is visible to the page before boot
+  ✓ [native] Create a session opens the host screen
+  ✓ [native] session code is 6 unambiguous characters
+  ✓ [native] Join opens the join screen
+  ✓ [native] join code field is focused synchronously on tap
+  ✓ [native] code input upper-cases typed text
+  ✓ [native] join code input font is 16px+ (no iOS zoom)
+  ✓ [native] host connects after joining (live Worker relay + WebRTC)
+  ✓ [native] joiner connects
+  ✓ [native] host chip reads Connected
+  ✓ [native] peer is recognised as an iPad from the UA
+  ✓ [native] join code field is blurred after connecting (keyboard dismissed)
+  ✓ [native] auto-save is off by default in this test
+  ✓ [native] host picks the large binary via touch
+  ✓ [native] receiver gets the card
+  ✓ [native] Save shows "Opening share sheet…" while streaming
+  ✓ [native] bridge stream completes: save-start → chunks → save-end
+  ✓ [native] bridge reports the right file name and size
+  ✓ [native] 1 MiB base64 chunks (>= 3 chunks, none over 1 MiB raw)
+  ✓ [native] reassembled bytes match the original (SHA-256)
+  ✓ [native] bridge receives no abort/unknown messages
+  ✓ [native] card status becomes Shared
+  ✓ [native] no browser download is triggered when the bridge is present
+  ✓ old browser: tapping Create shows the upgrade banner
+  ✓ old browser: stays on the home screen (no dead session)
+  ✓ no JavaScript errors in any tab
+
+UI TEST FAIL (2 of 82)

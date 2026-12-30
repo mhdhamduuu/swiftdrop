@@ -440,6 +440,7 @@ let pollStops = [];
 
 let sendId = 1;
 let sendQueue = [];            // {id,file,name,size,status,done,cancel,readyRes}
+let sendLog = [];              // finished sends (✓ Sent / Cancelled / Failed) kept on screen until Leave
 let sending = null;            // current send item
 let incoming = null;           // {id,name,size,type,parts,got,cancel}
 let recvItems = [];            // finished received files {id,name,size,url,type,saved}
@@ -844,8 +845,9 @@ async function pump() {
     it.status = it.cancel ? "cancelled" : "failed";
     if (connected) sendJSON({ t: "cancel", id: it.id });
   }
-  if (it.thumb) { try { URL.revokeObjectURL(it.thumb); } catch {} }
   sending = null;
+  sendLog.push(it);
+  if (sendLog.length > 20) sendLog.shift();
   renderSend();
   pump();
 }
@@ -1120,7 +1122,7 @@ function addRecvCard(it, receiving) {
 function renderSend() {
   const list = $("#sendList");
   list.innerHTML = "";
-  const all = (sending ? [sending] : []).concat(sendQueue);
+  const all = sendLog.concat(sending ? [sending] : [], sendQueue);
   const show = all.length > 0;
   $("#sendH").classList.toggle("hidden", !show);
   if (!show) { $("#sendSpeed").textContent = ""; return; }
@@ -1232,6 +1234,8 @@ function resetState() {
   peerRx = 0; bufLimit = BUF_LIMIT; bufLow = BUF_LOW;
   stopped = false; candsFlushed = false; pendingCands = [];
   sending = null; incoming = null;
+  for (const x of sendLog) { if (x.thumb) { try { URL.revokeObjectURL(x.thumb); } catch {} } }
+  sendLog = [];
   sendQueue = []; recvItems = []; sendId = 1;
   speed = { mark: 0, bytes: 0, sp: 0 };
   clearInterval(netTimer); clearInterval(uiTimer);
