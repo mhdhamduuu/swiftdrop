@@ -177,12 +177,14 @@ if (fs.existsSync(relayPath)) {
     'type="file" id="pickMedia"',
     'type="file" id="pickAny"',
     "location.hash",
+    "viewUrlFor",
+    "Open file",
   ]) {
     ok(relay.includes(s), "relay.html contains " + s);
   }
 }
 const workerSrc = fs.readFileSync(path.join(__dirname, "src", "worker.js"), "utf8");
-for (const s of ["/api/r/", "putRelayMeta", "putRelayChunk", "deleteRelayFile", "RELAY_MAX_FILE", "RELAY_MAX_TOTAL", '"sr-"']) {
+for (const s of ["/api/r/", "putRelayMeta", "putRelayChunk", "deleteRelayFile", "serveRelayFile", "RELAY_MAX_FILE", "RELAY_MAX_TOTAL", '"sr-"']) {
   ok(workerSrc.includes(s), "worker.js contains relay code: " + s);
 }
 ok(html.includes('window.location.replace("/relay"'), "index.html redirects old browsers to Relay mode (ES5 head guard)");

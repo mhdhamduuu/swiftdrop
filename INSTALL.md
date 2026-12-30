@@ -57,12 +57,14 @@ Honest limits of Relay mode on iPad 2 (iOS 9 Safari):
 - Files are **temporarily stored on the SwiftDrop relay (Cloudflare)** and deleted
   after 30 minutes without activity or when you tap **Done**. Max **64 MB per file**,
   256 MB per code. This is not end-to-end encrypted P2P like the main app.
-- **Photos:** after **Receive**, touch and hold the photo → **Save Image** to save it
-  to Photos (works on iOS 9 Safari).
-- **Videos:** play in the page, but iOS 9 Safari has no way to save them to Photos from
-  the browser. Receive them on a newer device/PC for saving.
-- **Other files:** iOS 9 Safari cannot save arbitrary downloads; **Open preview** may
-  display text/PDF/images, otherwise receive on a newer device/PC.
+- **Photos:** after **Receive**, touch and hold the photo (or tap **Open image**) →
+  **Save Image** to save it to Photos (works on iOS 9 Safari). Received files now stream
+  from a normal HTTPS relay URL instead of a blob link, which Safari 9 opens more reliably.
+- **Videos:** stream in the page (with byte ranges), but iOS 9 Safari has no way to save
+  them to Photos from the browser. Receive them on a newer device/PC for saving.
+- **Other files:** tap **Open file** — iOS 9 Safari can display PDFs, text, images and
+  some document types in its native viewer; it still cannot save arbitrary downloads
+  (ZIP/APK/EXE or types it can't preview). Receive those on a newer device/PC.
 - Not tested on a physical iPad 2 (no iOS device available on this Windows machine);
   tested with an emulated iPad 2 / iOS 9.3.5 user agent in headless Chrome plus an
   ES5-only code check.

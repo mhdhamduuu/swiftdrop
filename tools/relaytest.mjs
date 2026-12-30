@@ -4,9 +4,10 @@
 // 1. API checks against the live/local Worker relay (/api/r/...): chunking, pending hidden,
 //    byte-exact roundtrip, bad sizes rejected, file delete, clear, signaling namespace separate.
 // 2. Headless Chrome UI checks: iPad 2 (iOS 9.3.5 UA) tab creates a code, modern tab joins,
-//    real touch taps on the pickers, multi-chunk upload, receive, blob SHA-256 match, old-iOS6
-//    saving guidance, Download links on modern, Done clears the server, old-browser redirect
-//    from the main page, no horizontal overflow, no JS errors. Screenshots in screenshots/.
+//    real touch taps on the pickers, multi-chunk upload, blob receive on modern, streamed
+//    HTTPS view link on old iOS (byte-exact SHA-256 + inline filename), old-iOS saving
+//    guidance, Download links on modern, Done clears the server, old-browser redirect from
+//    the main page, no horizontal overflow, no JS errors. Screenshots in screenshots/.
 'use strict';
 
 import { spawn } from 'node:child_process';
@@ -24,7 +25,9 @@ fs.mkdirSync(SHOTS, { recursive: true });
 
 const WORK = path.join(os.tmpdir(), 'sd-relaytest-' + Date.now());
 const FILES = path.join(WORK, 'files');
+const DL = path.join(WORK, 'downloads');
 fs.mkdirSync(FILES, { recursive: true });
+fs.mkdirSync(DL, { recursive: true });
 
 const IPAD2_UA = 'Mozilla/5.0 (iPad; CPU OS 9_3_5 like Mac OS X) AppleWebKit/601.1.46 (KHTML, like Gecko) Version/9.0 Mobile/13G36 Safari/601.1';
 const MODERN_UA = 'Mozilla/5.0 (iPad; CPU OS 14_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/120.0.6099.119 Mobile/15E148 Safari/604.1';
@@ -126,6 +129,8 @@ async function apiTests() {
   ok('api: all ' + chunks + ' chunks stored', allPut);
   r = await fetch(api('c-' + fid + '-' + chunks), { method: 'PUT', body: new Uint8Array(1) });
   ok('api: out-of-range chunk rejected (400)', r.status === 400);
+  r = await fetch(api('view/' + fid));
+  ok('api: pending file is not viewable (404)', r.status === 404, String(r.status));
 
   r = await fetch(api('file'), { method: 'PUT', body: JSON.stringify({ ...meta, done: true }) });
   ok('api: finalize file meta', r.status === 200);
@@ -144,6 +149,33 @@ async function apiTests() {
   const got = Buffer.concat(parts);
   ok('api: chunk downloads match byte-for-byte (SHA-256)', allGet && sha(got) === sha(bigBuf));
 
+  // streamed file view endpoint (used by iOS 9 Safari instead of blob: links)
+  r = await fetch(api('view/' + fid));
+  const viewBuf = Buffer.from(await r.arrayBuffer());
+  const viewType = r.headers.get('content-type');
+  const viewDisp = r.headers.get('content-disposition') || '';
+  ok('api: streamed view matches byte-for-byte with inline filename',
+    r.status === 200 && sha(viewBuf) === sha(bigBuf) && viewType === 'application/octet-stream' &&
+    /filename="api-big\.bin"/.test(viewDisp) && r.headers.get('content-length') === String(bigBuf.length),
+    JSON.stringify({ status: r.status, len: viewBuf.length, type: viewType, disp: viewDisp, cl: r.headers.get('content-length') }));
+
+  r = await fetch(api('view/' + fid), { headers: { Range: 'bytes=262100-262300' } });
+  const rngBuf = Buffer.from(await r.arrayBuffer());
+  ok('api: Range view returns 206 + exact slice',
+    r.status === 206 && r.headers.get('content-range') === 'bytes 262100-262300/' + bigBuf.length &&
+    r.headers.get('content-length') === '201' && rngBuf.equals(bigBuf.subarray(262100, 262301)),
+    JSON.stringify({ status: r.status, range: r.headers.get('content-range'), len: rngBuf.length }));
+
+  r = await fetch(api('view/' + fid), { headers: { Range: 'bytes=-64' } });
+  const tailBuf = Buffer.from(await r.arrayBuffer());
+  ok('api: suffix Range view returns last bytes', r.status === 206 && tailBuf.equals(bigBuf.subarray(bigBuf.length - 64)));
+
+  r = await fetch(api('view/' + fid), { method: 'HEAD' });
+  ok('api: HEAD view reports length without body', r.status === 200 && r.headers.get('content-length') === String(bigBuf.length) && r.headers.get('content-type') === 'application/octet-stream');
+
+  r = await fetch(api('view/' + fid), { headers: { Range: 'bytes=999999999-' } });
+  ok('api: out-of-range view returns 416', r.status === 416 && r.headers.get('content-range') === 'bytes */' + bigBuf.length, String(r.status));
+
   // validation limits
   r = await fetch(api('file'), { method: 'PUT', body: JSON.stringify({ ...meta, id: 'toobig' + Date.now(), size: 64 * 1024 * 1024 + 1, chunks: 257, done: false }) });
   ok('api: >64 MB file rejected (400/413)', r.status === 400 || r.status === 413, String(r.status));
@@ -152,6 +184,8 @@ async function apiTests() {
   ok('api: idx empty after delete', (await (await fetch(api('idx'))).json()).length === 0);
   r = await fetch(api('c-' + fid + '-0'));
   ok('api: chunk gone after delete (404)', r.status === 404);
+  r = await fetch(api('view/' + fid));
+  ok('api: view link gone after delete (404)', r.status === 404);
   r = await fetch(api('clear'), { method: 'DELETE' });
   ok('api: clear relay room', r.status === 200);
 
@@ -336,10 +370,22 @@ const blobShaJs = (sel) => `(async () => {
   return { len: b.byteLength, sha: [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join(''), nw: el.naturalWidth || 0 };
 })()`;
 
+const linkShaJs = (sel) => `(async () => {
+  const el = document.querySelector(${JSON.stringify(sel)});
+  if (!el) return null;
+  const href = el.getAttribute('href') || '';
+  if (!href) return { error: 'no href' };
+  const r = await fetch(href);
+  const b = await r.arrayBuffer();
+  const d = await crypto.subtle.digest('SHA-256', b);
+  return { len: b.byteLength, sha: [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join(''), status: r.status, type: r.headers.get('content-type'), disp: r.headers.get('content-disposition'), href };
+})()`;
+
 async function uiTests() {
   console.log('\nUI relay checks (' + BASE + ')');
   const wsUrl = await waitDebugger();
   await connect(wsUrl);
+  await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: DL, eventsEnabled: true });
 
   const H = await openTab('IPAD2', IPAD2_UA); // iPad 2 / iOS 9.3.5 simulation (CAN_DOWNLOAD=false)
   const M = await openTab('MODERN', MODERN_UA); // modern iPad
@@ -393,6 +439,19 @@ async function uiTests() {
   ok('modern: photo preview blob is byte-exact (SHA-256)', imgRes && imgRes.len === photoBuf.length && imgRes.sha === sha(photoBuf), JSON.stringify(imgRes));
   ok('modern: photo preview decodes (256px wide)', imgRes && imgRes.nw === 256, JSON.stringify(imgRes));
   ok('modern: Download / Save link exists with original filename', await M.ev(`(() => { const a = document.querySelector('#inList a.dlbtn[download]'); return !!a && a.getAttribute('download') === 'photo-test.png'; })()`));
+  await touchTap(M, '#inList a.dlbtn[download]');
+  let dlPath = '';
+  for (let i = 0; i < 60; i++) {
+    const p = path.join(DL, 'photo-test.png');
+    if (fs.existsSync(p) && !fs.existsSync(p + '.crdownload')) {
+      const a = fs.statSync(p).size;
+      await sleep(120);
+      if (a > 0 && fs.existsSync(p) && fs.statSync(p).size === a) { dlPath = p; break; }
+    }
+    await sleep(150);
+  }
+  const dlBuf = dlPath ? fs.readFileSync(dlPath) : null;
+  ok('modern: Download / Save downloads the original bytes (SHA-256)', !!dlBuf && dlBuf.length === photoBuf.length && sha(dlBuf) === sha(photoBuf), dlPath || 'no download in ' + DL);
   ok('modern: old-iOS-only guidance still explains touch-and-hold', await M.ev("/Touch and hold/.test(document.querySelector('#inList').textContent)"));
   await M.shot('relay-modern-received.png');
 
@@ -405,11 +464,11 @@ async function uiTests() {
   const hStateBefore = await H.ev("document.querySelector('#inList').textContent");
   ok('ipad2: outgoing photo is not listed as incoming on the same device', hStateBefore.indexOf('photo-test.png') === -1);
   await touchTap(H, '#inList .card button');
-  ok('ipad2: receives and reassembles the 11-chunk binary', await H.until("/Received/.test(document.querySelector('#inList .fstat').textContent)", 30000, 250), await H.ev("document.querySelector('#inList .fstat') && document.querySelector('#inList .fstat').textContent"));
-  const fileRes = await H.ev(blobShaJs('#inList a.dlbtn'));
-  ok('ipad2: reassembled blob is byte-exact (SHA-256)', fileRes && fileRes.len === bigBuf.length && fileRes.sha === sha(bigBuf), JSON.stringify(fileRes));
+  ok('ipad2: Receive shows Received + Open file button', await H.until("/Received/.test(document.querySelector('#inList .fstat').textContent) && !!document.querySelector('#inList a.dlbtn')", 6000, 150), await H.ev("document.querySelector('#inList .fstat') && document.querySelector('#inList .fstat').textContent"));
+  const fileRes = await H.ev(linkShaJs('#inList a.dlbtn'));
+  ok('ipad2: Open file uses a normal relay HTTPS URL, byte-exact (SHA-256)', fileRes && fileRes.status === 200 && fileRes.len === bigBuf.length && fileRes.sha === sha(bigBuf) && fileRes.type === 'application/octet-stream' && /filename="big-video\.bin"/.test(fileRes.disp || '') && fileRes.href.indexOf('/api/r/' + code + '/view/') === 0, JSON.stringify(fileRes));
   ok('ipad2 (iOS 9): no Download / Save button (Safari 9 cannot save downloads)', await H.ev("!document.querySelector('#inList a[download]')"));
-  ok('ipad2 (iOS 9): Open preview link provided + honest save limit note', await H.ev("!!document.querySelector('#inList a.dlbtn') && /iOS 9 Safari cannot save arbitrary downloads/.test(document.querySelector('#inList').textContent)"));
+  ok('ipad2 (iOS 9): Open file label + honest limit note', await H.ev("(() => { const a = document.querySelector('#inList a.dlbtn'); return !!a && a.textContent === 'Open file' && /Open file/.test(document.querySelector('#inList').textContent) && /iOS 9 Safari/.test(document.querySelector('#inList').textContent); })()"));
   await H.shot('relay-ipad2-received.png');
 
   // --- Done clears the server and leaves ---

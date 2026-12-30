@@ -25,10 +25,14 @@ Repo: https://github.com/mhdhamduuu/swiftdrop (public)
   Uses XHR2 + FileReader, 256 KiB chunks, Blob previews, per-tab `sessionStorage` client id.
 - `src/worker.js` — Cloudflare Worker + `Session` Durable Object for WebRTC signaling
   (`/api/s/<CODE>/offer|answer|cand-o|cand-a|reset`, DO prefix `sd-`) AND relay storage
-  (`/api/r/<CODE>/idx|file|file/<fid>|c-<fid>-<i>|clear`, DO prefix `sr-`; separate
-  namespace from signaling). Relay metadata finalizes via `PUT file` `{done:true}`,
-  pending uploads are hidden from `GET idx`, chunks are verified by exact length,
+  (`/api/r/<CODE>/idx|file|file/<fid>|c-<fid>-<i>|view/<fid>|clear`, DO prefix `sr-`;
+  separate namespace from signaling). Relay metadata finalizes via `PUT file` `{done:true}`,
+  pending uploads are hidden from `GET idx`/view, chunks are verified by exact length,
   alarm deletes the room after 30 min without writes (GETs do not extend TTL).
+  Finalized files stream via `GET/HEAD view/<fid>` with safe Content-Type, inline
+  Content-Disposition + RFC 5987 filename, single byte ranges (206/416) and
+  `FixedLengthStream` so Content-Length survives; old Safari uses this normal HTTPS URL
+  (not `blob:` with target=_blank) and skips holding 64 MB blobs in RAM.
   `putRelayChunk` must drain the request body BEFORE any early return or workerd fails
   with "Can't read from request stream after response has been sent".
   Signaling sessions auto-expire after 30 min via DO alarm.
@@ -129,13 +133,13 @@ sequentially, so the receiver always knows which file incoming chunks belong to.
   was possible on this Windows machine — the UI test emulates an iPad in Chrome
   (touch events, iPad UA, label picker chooser, 64 KiB chunks) and simulates the
   native bridge by injecting `window.webkit.messageHandlers.swiftdrop`; the relay test
-  emulates an iPad 2 iOS 9.3.5 UA tab plus a modern tab (49 checks, 17 API + 32 UI).
+  emulates an iPad 2 iOS 9.3.5 UA tab plus a modern tab (57 checks, 24 API + 33 UI).
 
 ## Quality gates
 ```bash
 node smoke.js                    # → SMOKE PASS; includes IPA + SHA-256 + relay static checks
 node tools/uitest.mjs [url]      # → UI TEST PASS (83 checks, headless Chrome, iPad emulation)
-node tools/relaytest.mjs [url]   # → RELAY TEST PASS (49 checks: 17 relay API + 32 UI; iPad 2 + modern tabs)
+node tools/relaytest.mjs [url]   # → RELAY TEST PASS (57 checks: 24 relay API + 33 UI; iPad 2 + modern tabs)
 ```
 `tools/uitest.mjs` (raw CDP, screenshots in `screenshots/`): live IPA download + hash,
 iPad portrait/landscape overflow, tap-target sizes, touch-action, `<label>` input
@@ -147,12 +151,15 @@ overlay decoded image, text note, native bridge mock verifying `save-start` →
 1 MiB base64 chunks → `save-end` reassembles to the exact SHA-256 without downloads,
 old-browser redirect to Relay mode, zero JS errors. `saveAndWaitDownload()` retries the
 tap once — the Save tap can occasionally be swallowed on a busy machine (seen once live).
-`tools/relaytest.mjs` (raw CDP, screenshots in `screenshots/`): 17 relay API checks
-(pending hidden, chunk validation, finalize, byte-exact SHA-256 download, >64 MB
-reject, delete/clear, separate signaling namespace) + 32 UI checks in an iPad 2
+`tools/relaytest.mjs` (raw CDP, screenshots in `screenshots/`): 24 relay API checks
+(pending hidden + not viewable, chunk validation, finalize, byte-exact SHA-256 chunk
+download, streamed view with inline filename, range/suffix/416/HEAD, >64 MB reject,
+delete/clear + view gone, separate signaling namespace) + 33 UI checks in an iPad 2
 iOS 9.3.5 UA tab and a modern tab (old-browser redirect keeps `?code=`, notices,
 overflow, 44px targets, 16px inputs, touch pickers, 256×256 PNG + 2.75 MiB binary
-round-trips with SHA-256, iOS-9 save guidance, Done clears relay, zero JS errors).
+round-trips with SHA-256, old iOS streamed Open file link with inline filename,
+modern actual downloaded-file SHA-256 compare, iOS-9 save guidance, Done clears relay,
+zero JS errors).
 `relay.html` is ES5-only (Acorn ECAMScript 5 verified; smoke guards tokens).
 Local dev: `npx wrangler dev --ip 127.0.0.1 --port 8787 --local` then
 `node tools/uitest.mjs http://127.0.0.1:8787` and

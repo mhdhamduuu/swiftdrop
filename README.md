@@ -58,11 +58,14 @@ device taps **Receive** when the file appears. **Done** deletes the relay copy.
   temporarily in the SwiftDrop Cloudflare relay and auto-deleted after 30 minutes
   without activity (or immediately with **Done**). Max 64 MB per file, 64 files /
   256 MB per code.
-- **What iPad 2 (iOS 9 Safari) can save:** photos — touch and hold the received preview →
-  **Save Image** (goes to Photos). Videos play in the page but iOS 9 Safari cannot save
-  them to Photos; arbitrary files can be previewed with **Open preview** when Safari
-  supports that type, but iOS 9 Safari cannot save arbitrary downloads. Use a newer
-  device/PC for those, or the IPA on iOS 14.3+.
+- **What iPad 2 (iOS 9 Safari) can save/open:** photos — touch and hold the received
+  preview (or tap **Open image**) → **Save Image** (goes to Photos). For documents tap
+  **Open file** — received files are served from a normal HTTPS relay URL
+  (`/api/r/<CODE>/view/<fid>`, with inline filename and range support), so Safari 9's
+  native viewer can show PDFs, text, images and supported types instead of an unreliable
+  `blob:` link. Videos stream with byte ranges but iOS 9 Safari cannot save them to
+  Photos; arbitrary downloads (ZIP/APK/EXE/Office docs it can't preview) still cannot
+  be saved on iOS 9 Safari — use a newer device/PC for those, or the IPA on iOS 14.3+.
 - **Uploads from iPad 2:** the pickers open Safari's file chooser (Photos / other apps
   that provide files). Uploads are streamed in 256 KiB chunks, so the whole file is
   never held in page memory on the sending side.
@@ -114,17 +117,21 @@ Current IPA: **82,785 bytes**, SHA-256
 - Worker `src/worker.js` + `Session` Durable Object: WebRTC signaling under
   `/api/s/<CODE>/...` (`sd-` DO prefix) and legacy relay storage under
   `/api/r/<CODE>/...` (`sr-` prefix; 256 KiB chunks, 64 MB/file, 256 MB/code cap,
-  30-minute alarm). GETs never extend a relay's lifetime.
+  30-minute alarm). Finalized files can be streamed with GET/HEAD
+  `/api/r/<CODE>/view/<fid>` (inline Content-Disposition, content type, single byte
+  ranges via FixedLengthStream) for old Safari's native viewer; GETs never extend a
+  relay's lifetime.
 - Quality gates: `node smoke.js` → must print `SMOKE PASS` (includes IPA presence +
   SHA-256 checks and relay static checks); `node tools/uitest.mjs [url]` → must print
   `UI TEST PASS` (iPad-emulated headless Chrome: touch taps, real label pickers, real
   two-tab WebRTC transfer through the live relay, byte-exact downloads, preview, native
   bridge mock, old-browser redirect to Relay mode, zero JS errors; screenshots in
   `screenshots/`); `node tools/relaytest.mjs [url]` → must print `RELAY TEST PASS`
-  (17 relay API checks + 32 headless-Chrome checks: iPad 2 iOS 9.3.5 UA tab + modern
-  tab, real touch pickers, 256 KiB multi-chunk upload/download, blob SHA-256 compare,
-  iOS-9 save guidance, Done clears server, old-browser redirect; screenshots in
-  `screenshots/`).
+  (24 relay API checks + 33 headless-Chrome checks: streamed view endpoint with inline
+  filename and byte ranges, pending view hidden, iPad 2 iOS 9.3.5 UA tab + modern tab,
+  real touch pickers, 256 KiB multi-chunk upload/download, streamed link SHA-256
+  compare, actual modern Download/Save byte compare, iOS-9 save guidance, Done clears
+  server, old-browser redirect; screenshots in `screenshots/`).
 - Icons: `node tools/make-icons.mjs` (web + iOS 1024 icon).
 - IPA: `powershell -ExecutionPolicy Bypass -File tools\build-ipa.ps1` (GitHub Actions
   macOS → `dist\SwiftDrop.ipa`), then copy it + `.sha256` to `public/`.

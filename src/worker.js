@@ -42,6 +42,18 @@ function jsonRes(obj, status = 200) {
   return noStore(JSON.stringify(obj), status, "application/json; charset=utf-8");
 }
 
+function relayContentType(type) {
+  const base = String(type || "").split(";")[0].trim().toLowerCase();
+  return /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(base) ? base : "application/octet-stream";
+}
+
+function relayDisposition(name) {
+  const raw = String(name || "file");
+  const fallback = raw.replace(/[^\x20-\x7e]/g, "_").replace(/["\\;]/g, "_").slice(0, 150) || "file";
+  const encoded = encodeURIComponent(raw).replace(/['()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
+  return "inline; filename=\"" + fallback + "\"; filename*=UTF-8''" + encoded;
+}
+
 export class Session {
   constructor(state, env) {
     this.state = state;
@@ -143,6 +155,105 @@ export class Session {
     return jsonRes({ ok: true });
   }
 
+  // Stream a finalized relay file through a normal HTTPS URL (GET/HEAD /api/r/<CODE>/view/<fid>)
+  // so old Safari (iPad 2 / iOS 9) can open it in the native viewer instead of a blob: link.
+  // Supports single byte ranges (needed by Safari's video player) and inline Content-Disposition.
+  async serveRelayFile(fid, req) {
+    if (!RELAY_ID_RE.test(fid)) return noStore("not found", 404);
+    const list = await this.readRelayIndex();
+    const meta = list.find((x) => x.id === fid && x.done === true);
+    if (!meta) return noStore("not found", 404);
+    const size = Math.max(0, Number(meta.size) || 0);
+    const badRange = () => new Response(null, {
+      status: 416,
+      headers: { "content-range": "bytes */" + size, "cache-control": "no-store" },
+    });
+
+    let start = 0, end = size - 1, status = 200;
+    const range = req.headers.get("range");
+    if (range && size > 0) {
+      const rm = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+      if (rm && (rm[1] !== "" || rm[2] !== "")) {
+        if (rm[1] === "") {
+          const suffix = parseInt(rm[2], 10);
+          if (!Number.isFinite(suffix) || suffix <= 0) return badRange();
+          start = Math.max(0, size - suffix);
+        } else {
+          start = parseInt(rm[1], 10);
+          end = rm[2] === "" ? size - 1 : Math.min(parseInt(rm[2], 10), size - 1);
+        }
+        if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= size || start > end) {
+          return badRange();
+        }
+        status = 206;
+      }
+    }
+
+    const headers = {
+      "content-type": relayContentType(meta.type),
+      "content-length": String(size === 0 ? 0 : end - start + 1),
+      "content-disposition": relayDisposition(meta.name),
+      "accept-ranges": "bytes",
+      "cache-control": "no-store",
+    };
+    if (status === 206) headers["content-range"] = "bytes " + start + "-" + end + "/" + size;
+    if (req.method === "HEAD" || size === 0) return new Response(null, { status, headers });
+
+    const storage = this.state.storage;
+    const length = end - start + 1;
+    async function writeRange(writer) {
+      let pos = start;
+      while (pos <= end) {
+        const idx = Math.floor(pos / RELAY_CHUNK);
+        const off = pos % RELAY_CHUNK;
+        const raw = await storage.get("c-" + fid + "-" + idx);
+        if (raw == null) throw new Error("missing chunk");
+        const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+        if (off >= bytes.length) throw new Error("missing chunk");
+        const take = Math.min(bytes.length - off, end - pos + 1);
+        await writer.write(bytes.slice(off, off + take));
+        pos += take;
+      }
+    }
+
+    // FixedLengthStream preserves Content-Length while streaming (Safari's native
+    // viewer/video player likes having it); fall back to a normal stream if absent.
+    if (typeof FixedLengthStream !== "undefined") {
+      const fls = new FixedLengthStream(length);
+      const writer = fls.writable.getWriter();
+      (async () => {
+        try {
+          await writeRange(writer);
+          await writer.close();
+        } catch (err) {
+          try { await writer.abort(err); } catch (e2) { /* ignore */ }
+        }
+      })();
+      return new Response(fls.readable, { status, headers });
+    }
+    let pos = start;
+    const stream = new ReadableStream({
+      async pull(controller) {
+        try {
+          if (pos > end) { controller.close(); return; }
+          const idx = Math.floor(pos / RELAY_CHUNK);
+          const off = pos % RELAY_CHUNK;
+          const raw = await storage.get("c-" + fid + "-" + idx);
+          if (raw == null) { controller.error(new Error("missing chunk")); return; }
+          const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+          if (off >= bytes.length) { controller.error(new Error("missing chunk")); return; }
+          const take = Math.min(bytes.length - off, end - pos + 1);
+          controller.enqueue(bytes.slice(off, off + take));
+          pos += take;
+          if (pos > end) controller.close();
+        } catch (err) {
+          controller.error(err);
+        }
+      },
+    });
+    return new Response(stream, { status, headers });
+  }
+
   async fetch(req) {
     const url = new URL(req.url);
     const key = url.pathname.replace(/^\/+/, "");
@@ -195,12 +306,14 @@ export class Session {
         return noStore("ok");
       }
 
-      // --- GET ---
+      // --- GET / HEAD ---
       if (key === "idx") {
         // Only finished uploads are visible to receivers; in-progress uploads stay private.
         const list = (await this.readRelayIndex()).filter((m) => m.done === true);
         return jsonRes(list);
       }
+      const vm = key.match(/^view\/([a-z0-9]{6,24})$/);
+      if (vm) return await this.serveRelayFile(vm[1], req);
       const cm = key.match(RELAY_CHUNK_KEY_RE);
       if (cm) {
         const v = await this.state.storage.get(key);

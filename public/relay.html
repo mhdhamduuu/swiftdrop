@@ -144,9 +144,9 @@
     <h2>Done</h2>
     <button id="btnClear" class="ghost" type="button">Done — delete relay files &amp; leave</button>
     <div class="tip">On iPad 2 (iOS 9 Safari): tap <b>Receive</b>, then touch and hold a photo and choose
-      <b>Save Image</b> to save it to Photos. Videos can be played here, but iOS 9 Safari cannot save videos
-      or arbitrary downloads — use a newer device / PC for those. <b>Add to Home Screen</b> gives you an icon
-      for this page.</div>
+      <b>Save Image</b> to save it to Photos. For documents tap <b>Open file</b> — iOS 9 Safari can preview
+      some types (PDF, text, images), but cannot save arbitrary downloads or videos to Photos; use a newer
+      device / PC to save those. <b>Add to Home Screen</b> gives you an icon for this page.</div>
   </div>
 </div>
 
@@ -301,6 +301,10 @@
       u += (u.indexOf("?") >= 0 ? "&" : "?") + "_=" + (new Date()).getTime() + "_" + Math.floor(Math.random() * 1000000);
     }
     return u;
+  }
+
+  function viewUrlFor(activeCode, id) {
+    return "/api/r/" + encodeURIComponent(activeCode) + "/view/" + encodeURIComponent(id);
   }
 
   // One XHR helper, ES5 only (Safari 9 has XHR2 but no fetch()).
@@ -621,12 +625,16 @@
         card.appendChild(actions2);
       } else if (it.status === "done") {
         var kind = kindOf(m.type);
+        // Older Safari (iPad 2 / iOS 9) opens a normal HTTPS relay URL in the native viewer;
+        // blob: links with target=_blank are unreliable there, and blobs waste scarce memory.
+        var useStream = !CAN_DOWNLOAD || !it.url;
+        var src = useStream ? it.viewUrl : it.url;
         var preview = make("div", "preview");
         if (kind === "image") {
           var img = document.createElement("img");
           img.className = "pvimg";
           img.alt = m.name;
-          img.src = it.url;
+          img.src = src;
           preview.appendChild(img);
           preview.appendChild(make("div", "hint", "Touch and hold the photo, then choose Save Image to save it to Photos."));
         } else if (kind === "video") {
@@ -635,16 +643,16 @@
           vid.controls = true;
           vid.setAttribute("playsinline", "");
           vid.setAttribute("webkit-playsinline", "");
-          vid.src = it.url;
+          vid.src = src;
           preview.appendChild(vid);
           preview.appendChild(make("div", "hint", "Tap play to watch. " + (CAN_DOWNLOAD ? "Use Download / Save below to keep the original video." : "On iOS 9 Safari a video plays here but cannot be saved to Photos from the browser — save it on a newer device or PC.")));
         } else if (kind === "audio") {
           var aud = document.createElement("audio");
           aud.controls = true;
-          aud.src = it.url;
+          aud.src = src;
           preview.appendChild(aud);
         } else {
-          preview.appendChild(make("div", "hint", CAN_DOWNLOAD ? "File received — use Download / Save below." : "File received. This browser can preview some files (text, PDF, images) via Open preview, but iOS 9 Safari cannot save arbitrary downloads — use a newer device or PC for that."));
+          preview.appendChild(make("div", "hint", CAN_DOWNLOAD ? "File received — use Download / Save below, or Open file to view it in Safari." : "Tap Open file to view it in Safari. iOS 9 Safari can open PDFs, text and some documents, but it cannot save arbitrary downloads — use a newer device or PC to save it."));
         }
         card.appendChild(preview);
 
@@ -657,13 +665,13 @@
           setText(dl, "Download / Save");
           acts.appendChild(dl);
         }
-        if (kind !== "image" && kind !== "video" && kind !== "audio") {
+        if (!CAN_DOWNLOAD || (kind !== "image" && kind !== "video" && kind !== "audio")) {
           var op = document.createElement("a");
           op.className = "smallbtn dlbtn";
-          op.href = it.url;
+          op.href = it.viewUrl || src;
           op.target = "_blank";
           op.setAttribute("rel", "noopener");
-          setText(op, "Open preview");
+          setText(op, kind === "image" ? "Open image" : (kind === "video" ? "Open video" : (kind === "audio" ? "Open audio" : "Open file")));
           acts.appendChild(op);
         }
         if (acts.firstChild) card.appendChild(acts);
@@ -675,14 +683,28 @@
   function startReceive(item) {
     var m = item.meta;
     item.cancelled = false;
-    item.status = "downloading";
     item.error = "";
+    var activeCode = code;
+    var mySeq = sessionSeq;
+    item.viewUrl = viewUrlFor(activeCode, m.id);
+
+    // Old Safari (< iOS 13): no real downloads; stream straight from a normal HTTPS URL
+    // (works for the native image/PDF/text viewer and avoids holding 64 MB blobs in RAM).
+    if (!CAN_DOWNLOAD) {
+      item.status = "done";
+      item.progress = m.chunks;
+      item.sentBytes = m.size;
+      item.url = "";
+      item.blob = null;
+      renderIn();
+      return;
+    }
+
+    item.status = "downloading";
     item.progress = 0;
     item.sentBytes = 0;
     renderIn();
 
-    var activeCode = code;
-    var mySeq = sessionSeq;
     var parts = [];
     var index = 0;
 
@@ -779,6 +801,7 @@
             progress: 0,
             sentBytes: 0,
             url: "",
+            viewUrl: viewUrlFor(code, m.id),
             blob: null,
             statusEl: null,
             cancelled: false
