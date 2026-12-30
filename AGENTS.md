@@ -4,19 +4,37 @@
 and PC, in any direction, from any browser. WebRTC peer-to-peer over Wi-Fi (or Internet
 via STUN when not on the same network) — **NOT Bluetooth**. Files move as original bytes:
 no compression, no re-encode, no quality loss. Nothing is stored server-side.
+For old devices without WebRTC (iPad 2 / iOS 9–14.2), **Relay mode** (`/relay`,
+`public/relay.html`, ES5-only) is a separate honest web fallback: files pass temporarily
+through the Cloudflare relay (not P2P; max 64 MB/file, 64 files / 256 MB per code,
+auto-delete 30 min after last write or Done).
 
 Live URL: https://swiftdrop.area-directory.workers.dev/
+Relay mode (old browsers redirect here): https://swiftdrop.area-directory.workers.dev/relay
 IPA: https://swiftdrop.area-directory.workers.dev/SwiftDrop.ipa (and GitHub release
 https://github.com/mhdhamduuu/swiftdrop/releases/latest/download/SwiftDrop.ipa)
 Repo: https://github.com/mhdhamduuu/swiftdrop (public)
 
 ## Architecture (mirror of SwiftCast's proven pattern)
-- `public/index.html` — the ENTIRE app, one file, no frameworks, no external assets.
-- `src/worker.js` — Cloudflare Worker + `Session` Durable Object used ONLY for WebRTC
-  signaling (`/api/s/<CODE>/offer|answer|cand-o|cand-a|reset`). Media never touches it.
-  Sessions auto-expire after 30 min via DO alarm. DO name prefix `sd-` (SwiftCast uses `sc-`).
+- `public/index.html` — the ENTIRE main app, one file, no frameworks, no external assets.
+  A tiny ES5 `<script type="text/javascript">` head guard redirects browsers without
+  WebRTC/fetch/Promise to `/relay` (preserving the query string); the main app is still
+  the only literal `<script>` tag that `smoke.js` extracts.
+- `public/relay.html` — legacy **Relay mode** page, one ES5-only file (no fetch/Promise/
+  arrow/template/const/let — checked with Acorn ECAMScript 5 + `smoke.js` static guards).
+  Uses XHR2 + FileReader, 256 KiB chunks, Blob previews, per-tab `sessionStorage` client id.
+- `src/worker.js` — Cloudflare Worker + `Session` Durable Object for WebRTC signaling
+  (`/api/s/<CODE>/offer|answer|cand-o|cand-a|reset`, DO prefix `sd-`) AND relay storage
+  (`/api/r/<CODE>/idx|file|file/<fid>|c-<fid>-<i>|clear`, DO prefix `sr-`; separate
+  namespace from signaling). Relay metadata finalizes via `PUT file` `{done:true}`,
+  pending uploads are hidden from `GET idx`, chunks are verified by exact length,
+  alarm deletes the room after 30 min without writes (GETs do not extend TTL).
+  `putRelayChunk` must drain the request body BEFORE any early return or workerd fails
+  with "Can't read from request stream after response has been sent".
+  Signaling sessions auto-expire after 30 min via DO alarm.
 - `public/manifest.webmanifest`, icons (`tools/make-icons.mjs` regenerates them, zero deps).
-- `smoke.js` — quality gate. Must print `SMOKE PASS` before any deploy.
+- `smoke.js` — quality gate. Must print `SMOKE PASS` before any deploy (includes Relay
+  static checks marked below).
 
 ## Data channel protocol (v1)
 Control = JSON strings; file data = raw binary ArrayBuffers on the same ordered/reliable
@@ -81,7 +99,8 @@ sequentially, so the receiver always knows which file incoming chunks belong to.
   inputs is unreliable in iOS WebKit); `touch-action:manipulation`; 44px+ tap targets;
   hover styles only inside `@media (hover:hover)`; 16px+ inputs; `#joinCode.focus()`
   called synchronously in the Join tap; `blur()` on connect hides the iPad keyboard;
-  Folder picker hidden on iOS (`IS_IOS`); `HAS_RTC` guard shows `#oldBanner`.
+  Folder picker hidden on iOS (`IS_IOS`); browsers without WebRTC are redirected to
+  `/relay` in `<head>` (the in-app `#oldBanner`/`HAS_RTC` guard remains as fallback).
 - Send list: finished sends go to `sendLog` (✓ Sent / Cancelled / Failed) and stay on
   screen until Leave; `resetState()` clears `sendLog` and revokes thumbs.
 - Build: `.github/workflows/build-ipa.yml` (GitHub Actions, XcodeGen + xcodebuild
@@ -98,17 +117,25 @@ sequentially, so the receiver always knows which file incoming chunks belong to.
   After changing Swift code: rebuild, copy IPA+sha to `public/`, update the hash in
   README/INSTALL/smoke/release, `node smoke.js`, deploy.
 - Hard platform limit (tell the truth): original iPad 2 maxes at iOS 9.3.5 — no
-  WebRTC in any browser/app, Xcode 16 can't target < iOS 12 → impossible. iPadOS 14.3+
-  works (iPad Air 2 / mini 4 / iPad 5th gen and newer). The IPA is unsigned; user signs
+  WebRTC in any browser/app, no available Xcode/runner can target iOS 9/armv7 (GitHub
+  runners only have modern Xcode; this Windows PC has no Xcode/iOS 9 SDK), and an
+  arm64 IPA cannot run on 32-bit. So a 32-bit IPA is **impossible** — never ship a
+  fake/broken one. iPadOS 14.3+ works (iPad Air 2 / mini 4 / iPad 5th gen and newer).
+  For iPad 2 / iOS 9–14.2 use **Relay mode** at `/relay` in Safari (web fallback, not
+  an app install, not P2P). On iOS 9 Safari photos save via touch-and-hold → Save Image;
+  videos play but cannot be saved to Photos; arbitrary downloads cannot be saved; use
+  `CAN_DOWNLOAD`/`IOS_VER` in relay.html for guidance. The IPA is unsigned; user signs
   with own Apple ID (Sideloadly/AltStore, 7-day free cert). No physical iPad/iOS test
   was possible on this Windows machine — the UI test emulates an iPad in Chrome
   (touch events, iPad UA, label picker chooser, 64 KiB chunks) and simulates the
-  native bridge by injecting `window.webkit.messageHandlers.swiftdrop`.
+  native bridge by injecting `window.webkit.messageHandlers.swiftdrop`; the relay test
+  emulates an iPad 2 iOS 9.3.5 UA tab plus a modern tab (49 checks, 17 API + 32 UI).
 
 ## Quality gates
 ```bash
-node smoke.js                    # → SMOKE PASS; includes IPA presence + SHA-256 checks
+node smoke.js                    # → SMOKE PASS; includes IPA + SHA-256 + relay static checks
 node tools/uitest.mjs [url]      # → UI TEST PASS (83 checks, headless Chrome, iPad emulation)
+node tools/relaytest.mjs [url]   # → RELAY TEST PASS (49 checks: 17 relay API + 32 UI; iPad 2 + modern tabs)
 ```
 `tools/uitest.mjs` (raw CDP, screenshots in `screenshots/`): live IPA download + hash,
 iPad portrait/landscape overflow, tap-target sizes, touch-action, `<label>` input
@@ -118,9 +145,20 @@ via `Page.setInterceptFileChooserDialog` + `DOM.setFileInputFiles`, 256×256 PNG
 2.75 MiB binary transferred, byte-exact browser download compare (SHA-256), preview
 overlay decoded image, text note, native bridge mock verifying `save-start` →
 1 MiB base64 chunks → `save-end` reassembles to the exact SHA-256 without downloads,
-old-browser banner, zero JS errors. `saveAndWaitDownload()` retries the tap once —
-the Save tap can occasionally be swallowed on a busy machine (seen once live).
+old-browser redirect to Relay mode, zero JS errors. `saveAndWaitDownload()` retries the
+tap once — the Save tap can occasionally be swallowed on a busy machine (seen once live).
+`tools/relaytest.mjs` (raw CDP, screenshots in `screenshots/`): 17 relay API checks
+(pending hidden, chunk validation, finalize, byte-exact SHA-256 download, >64 MB
+reject, delete/clear, separate signaling namespace) + 32 UI checks in an iPad 2
+iOS 9.3.5 UA tab and a modern tab (old-browser redirect keeps `?code=`, notices,
+overflow, 44px targets, 16px inputs, touch pickers, 256×256 PNG + 2.75 MiB binary
+round-trips with SHA-256, iOS-9 save guidance, Done clears relay, zero JS errors).
+`relay.html` is ES5-only (Acorn ECAMScript 5 verified; smoke guards tokens).
 Local dev: `npx wrangler dev --ip 127.0.0.1 --port 8787 --local` then
-`node tools/uitest.mjs http://127.0.0.1:8787` (IPA checks fail until built).
+`node tools/uitest.mjs http://127.0.0.1:8787` and
+`node tools/relaytest.mjs http://127.0.0.1:8787`.
+Note: Cloudflare Assets canonicalizes `/relay.html` → `/relay` (307). Use `/relay` in
+links/redirects/tests; both work for users. Clean up any stale wrangler/workerd process
+before restarting local dev (port 8787 can be held by an old child).
 Live URL: https://swiftdrop.area-directory.workers.dev/
-URLs: `/`, `/SwiftDrop.ipa`, `/SwiftDrop.ipa.sha256`, `/manifest.webmanifest`, icons.
+URLs: `/`, `/relay`, `/SwiftDrop.ipa`, `/SwiftDrop.ipa.sha256`, `/manifest.webmanifest`, icons.

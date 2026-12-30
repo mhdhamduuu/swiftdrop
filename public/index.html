@@ -12,6 +12,20 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="/favicon.png">
+<script type="text/javascript">
+/* ES5 redirect for old browsers (iPad 2 / iOS 9 Safari, old Android): the main app needs
+   WebRTC + modern JS, so send them to the Relay mode page before any modern code loads. */
+(function () {
+  try {
+    var rtc = !!(window.RTCPeerConnection || window.webkitRTCPeerConnection);
+    if (!rtc || !window.fetch || !window.Promise) {
+      window.location.replace("/relay" + (window.location.search || ""));
+    }
+  } catch (e) {
+    try { window.location.href = "/relay"; } catch (e2) {}
+  }
+})();
+</script>
 <style>
   :root{
     --bg:#0b1220; --panel:#121a2b; --panel2:#182236; --line:#22304a;
@@ -343,6 +357,9 @@
         Sideloadly or AltStore — no App Store needed.</li>
       <li>Needs <b>iPadOS / iOS 14.3 or newer</b> (the first version whose embedded browser supports WebRTC).
         Install takes a minute: <a href="https://github.com/mhdhamduuu/swiftdrop/blob/main/INSTALL.md" target="_blank" rel="noopener">step-by-step guide</a>.</li>
+      <li><b>Old iPad / iPhone (iOS 9–14.2, 32-bit — e.g. iPad 2):</b> there is no WebRTC and no 32-bit IPA.
+        Open <a href="/relay">SwiftDrop Relay mode</a> in Safari instead. Files pass through the relay
+        temporarily (max 64 MB per file, deleted after 30 minutes) — not peer-to-peer.</li>
     </ul>
     <h3>Why the quality is untouched</h3>
     <p>Bluetooth, chat apps and "quick share" services routinely shrink photos and re-compress videos.
@@ -375,9 +392,10 @@
   </div>
 </div>
 
-<footer>Peer-to-peer &amp; encrypted (DTLS). The relay only brokers the handshake — your files never touch the cloud.
+<footer>Peer-to-peer &amp; encrypted (DTLS) on the main app. The signaling relay only brokers the handshake — your files never touch the cloud.
 Part of the Swift suite: SwiftCast · SwiftCut · SwiftOS.<br>
-<a href="SwiftDrop.ipa" target="_blank" rel="noopener" style="color:var(--dim)">iPad / iPhone app (.ipa)</a></footer>
+<a href="SwiftDrop.ipa" target="_blank" rel="noopener" style="color:var(--dim)">iPad / iPhone app (.ipa)</a> ·
+<a href="/relay" style="color:var(--dim)">Relay mode for old iPad / iPhone (not P2P — files pass through the relay temporarily)</a></footer>
 
 <script>
 "use strict";

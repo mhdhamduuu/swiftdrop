@@ -148,6 +148,45 @@ if (fs.existsSync(ipaPath)) {
   ok(readme.includes(digest.slice(0, 12)), "README lists the current IPA SHA-256");
 }
 
+// 8. legacy Relay mode (iPad 2 / iOS 9 Safari — no WebRTC) + old-browser redirect
+const relayPath = path.join(__dirname, "public", "relay.html");
+ok(fs.existsSync(relayPath), "public/relay.html exists");
+if (fs.existsSync(relayPath)) {
+  const relay = fs.readFileSync(relayPath, "utf8");
+  const rm = relay.match(/<script type="text\/javascript">([\s\S]*?)<\/script>/);
+  ok(rm, "relay.html has its ES5 inline script");
+  if (rm) {
+    const rtmp = path.join(os.tmpdir(), "swiftdrop-relay.js");
+    fs.writeFileSync(rtmp, rm[1]);
+    const rr = cp.spawnSync(process.execPath, ["--check", rtmp]);
+    ok(rr.status === 0, "relay script syntax: " + String(rr.stderr).slice(0, 400));
+    // Guard against accidentally introducing modern-only syntax in the legacy page.
+    ok(!/=>/.test(rm[1]), "relay script stays ES5 (no arrow functions)");
+    ok(!/`/.test(rm[1]), "relay script stays ES5 (no template literals)");
+    ok(!/\b(const|let|async|await)\b/.test(rm[1]), "relay script stays ES5 (no const/let/async/await)");
+  }
+  for (const s of [
+    "XMLHttpRequest",
+    "/api/r/",
+    "CHUNK = 262144",
+    "MAX_FILE = 64 * 1024 * 1024",
+    "not peer-to-peer",
+    "iOS 9 Safari",
+    "Touch and hold",
+    "Add to Home Screen",
+    'type="file" id="pickMedia"',
+    'type="file" id="pickAny"',
+    "location.hash",
+  ]) {
+    ok(relay.includes(s), "relay.html contains " + s);
+  }
+}
+const workerSrc = fs.readFileSync(path.join(__dirname, "src", "worker.js"), "utf8");
+for (const s of ["/api/r/", "putRelayMeta", "putRelayChunk", "deleteRelayFile", "RELAY_MAX_FILE", "RELAY_MAX_TOTAL", '"sr-"']) {
+  ok(workerSrc.includes(s), "worker.js contains relay code: " + s);
+}
+ok(html.includes('window.location.replace("/relay"'), "index.html redirects old browsers to Relay mode (ES5 head guard)");
+ok(html.includes('href="/relay"'), "index.html links to Relay mode");
+
 console.log(fails.length ? "SMOKE FAIL\n" + fails.join("\n") : "SMOKE PASS");
-process.exit(fails.length ? 1 : 0);
 process.exit(fails.length ? 1 : 0);

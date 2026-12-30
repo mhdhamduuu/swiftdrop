@@ -15,6 +15,8 @@ AltStore). No jailbreak, no App Store, no developer account needed.
 - **Minimum iOS / iPadOS:** **14.3** (iPhone 6s and newer, iPad Air 2 and newer,
   iPad mini 4 and newer, iPad 5th generation and newer, all iPad Pro models).
 - **Devices:** iPhone + iPad (`UIDeviceFamily 1,2`), portrait and landscape, Split View.
+- **iPad 2 / 32-bit iOS 9–14.2:** this IPA will **not** install or run — use **Relay
+  mode** in Safari (see below).
 
 ---
 
@@ -30,11 +32,40 @@ This is a hard platform limit, not a choice:
   in iOS 14.3**. Before that, a native wrapper could show the UI but could never
   connect the transfer channel.
 
-So: **iPad 2 on iOS 9.3.5 → not possible** (anywhere, by anyone, without a jailbreak
-and a rewritten native WebRTC stack). Any iPad that can update to **iPadOS 14.3 or
-newer** works with this IPA. On a newer iPad the web version at
-https://swiftdrop.area-directory.workers.dev/ works too — the IPA just makes it a
-real home-screen app with proper save-to-Photos / save-to-Files support.
+So: **this IPA cannot be installed on an iPad 2 (iOS 9.3.5, 32-bit armv7)** — the
+Sideloadly error for this IPA on an iPad 2 is expected, and a 32-bit build cannot be
+produced with current Xcode toolchains (they no longer build armv7 / iOS 9). Any iPad
+that can update to **iPadOS 14.3 or newer** works with this IPA. On a newer iPad the
+web version at https://swiftdrop.area-directory.workers.dev/ works too — the IPA just
+makes it a real home-screen app with proper save-to-Photos / save-to-Files support.
+
+### iPad 2 instead? Use Relay mode (no IPA, works in Safari)
+
+For an iPad 2 (or any iPhone/iPad stuck on iOS 9–14.2), open
+**https://swiftdrop.area-directory.workers.dev/relay** in Safari on **both** devices
+(the main URL redirects old browsers there automatically). It is a separate lightweight
+web page, not a native app and not peer-to-peer:
+
+1. On the iPad 2, open Safari → `/relay` → **Share** (or the **+**) → **Add to Home
+   Screen** to get a SwiftDrop Relay icon.
+2. One device taps **Create a code**; the other types the same 6-letter code and taps
+   **Join with code**.
+3. Tap **Choose photos & videos** or **Choose any file** to send. The other device taps
+   **Receive** when the card appears.
+
+Honest limits of Relay mode on iPad 2 (iOS 9 Safari):
+- Files are **temporarily stored on the SwiftDrop relay (Cloudflare)** and deleted
+  after 30 minutes without activity or when you tap **Done**. Max **64 MB per file**,
+  256 MB per code. This is not end-to-end encrypted P2P like the main app.
+- **Photos:** after **Receive**, touch and hold the photo → **Save Image** to save it
+  to Photos (works on iOS 9 Safari).
+- **Videos:** play in the page, but iOS 9 Safari has no way to save them to Photos from
+  the browser. Receive them on a newer device/PC for saving.
+- **Other files:** iOS 9 Safari cannot save arbitrary downloads; **Open preview** may
+  display text/PDF/images, otherwise receive on a newer device/PC.
+- Not tested on a physical iPad 2 (no iOS device available on this Windows machine);
+  tested with an emulated iPad 2 / iOS 9.3.5 user agent in headless Chrome plus an
+  ES5-only code check.
 
 ---
 
@@ -180,6 +211,8 @@ The workflow checks the bundle before packaging: bundle id
   reinstall with Sideloadly (same bundle ID keeps your settings).
 - **"Unable to install" / invalid IPA** → re-download the IPA, check its SHA-256, and
   make sure the iPad is on iOS/iPadOS 14.3 or newer (Settings → General → About).
+  On an **iPad 2 / iOS 9** no IPA can be installed: use Relay mode
+  (https://swiftdrop.area-directory.workers.dev/relay) in Safari instead.
 - **"Couldn't connect" in the app** → both devices on the same Wi-Fi network, and
   allow **Local Network** access for SwiftDrop in Settings → Privacy & Security →
   Local Network. If the Wi-Fi is a guest/office network with client isolation, use a

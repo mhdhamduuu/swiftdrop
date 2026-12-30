@@ -10,6 +10,15 @@ https://swiftdrop.area-directory.workers.dev/
 (~81 KB unsigned IPA — sign with Sideloadly or AltStore, see [INSTALL.md](INSTALL.md)).
 Requires iPadOS / iOS **14.3 or newer**; iPhone + iPad, portrait + landscape.
 
+**Old iPad / iPhone (iPad 2, iOS 9–14.2, 32-bit):** there is **no 32-bit IPA** — WebRTC
+does not exist on iOS 9 and current Xcode cannot build armv7/iOS 9 apps. Use
+**Relay mode** instead in Safari: https://swiftdrop.area-directory.workers.dev/relay
+(old browsers opened on the main page redirect there automatically). Relay mode is a
+web page, not an app install; files pass through the SwiftDrop relay temporarily
+(**not peer-to-peer**, max 64 MB per file, deleted after 30 minutes without activity
+or when you tap **Done**). On iPad 2 you can tap **Share → Add to Home Screen** to get
+an icon for it.
+
 ## Use it (any combo, same 3 steps)
 1. Open the site on **both** devices (PC browser, iPhone Safari, Android Chrome).
 2. One side taps **Create a session** → a 6-letter code appears.
@@ -37,6 +46,30 @@ Requires iPadOS / iOS **14.3 or newer**; iPhone + iPad, portrait + landscape.
   `touch-action: manipulation`, in-page photo/video preview, 16px inputs (no iOS zoom),
   keyboard focus/dismiss handled, `-webkit-backdrop-filter` glass.
 
+## Relay mode for old devices (iPad 2 / iOS 9+)
+
+Open **https://swiftdrop.area-directory.workers.dev/relay** in Safari on **both** devices
+(on iPad 2 / iOS 9 the main URL redirects there automatically because the main app's
+WebRTC engine cannot run). One device taps **Create a code**, the other enters the same
+6-letter code and taps **Join with code**. Pick photos/videos or any file; the other
+device taps **Receive** when the file appears. **Done** deletes the relay copy.
+
+- **Honest difference:** relay mode is store-and-forward, **not P2P**. Files are held
+  temporarily in the SwiftDrop Cloudflare relay and auto-deleted after 30 minutes
+  without activity (or immediately with **Done**). Max 64 MB per file, 64 files /
+  256 MB per code.
+- **What iPad 2 (iOS 9 Safari) can save:** photos — touch and hold the received preview →
+  **Save Image** (goes to Photos). Videos play in the page but iOS 9 Safari cannot save
+  them to Photos; arbitrary files can be previewed with **Open preview** when Safari
+  supports that type, but iOS 9 Safari cannot save arbitrary downloads. Use a newer
+  device/PC for those, or the IPA on iOS 14.3+.
+- **Uploads from iPad 2:** the pickers open Safari's file chooser (Photos / other apps
+  that provide files). Uploads are streamed in 256 KiB chunks, so the whole file is
+  never held in page memory on the sending side.
+- **Not tested on physical iOS 9 hardware:** this Windows machine has no iPad 2 to test
+  with; the Relay page is ES5-only (checked with Acorn ECAMScript 5) and covered by a
+  headless-Chrome test that emulates iPad 2's iOS 9.3.5 user agent and touch events.
+
 ## iOS app (SwiftDrop.ipa)
 
 A tiny (~81 KB) native **WKWebView wrapper** around the same live web app — all
@@ -60,7 +93,8 @@ transfer logic stays in `public/index.html`, so web and app can never drift apar
 - `tools/build-ipa.ps1` — one command: commit + push, dispatch, watch, download to `dist\`.
 
 **Platform limit:** WebRTC inside WKWebView starts at **iOS 14.3**; an original iPad 2
-(max iOS 9.3.5) cannot run WebRTC in any browser or app. See `INSTALL.md`.
+(max iOS 9.3.5) cannot run WebRTC in any browser or app and cannot run this arm64 IPA.
+Use Relay mode (above) on an iPad 2. See `INSTALL.md`.
 
 Current IPA: **82,785 bytes**, SHA-256
 `ceb4d1a19d340774b7ed34a544a6c190e20b9974f57af6ee373fcdaf8f2fdfa7`.
@@ -75,15 +109,26 @@ Current IPA: **82,785 bytes**, SHA-256
   free-account certificate). No App Store distribution.
 
 ## Dev
-- Whole app: `public/index.html` (one file, no frameworks).
+- Whole app: `public/index.html` (one file, no frameworks). Legacy relay page:
+  `public/relay.html` (one ES5-only file, no frameworks/external assets).
+- Worker `src/worker.js` + `Session` Durable Object: WebRTC signaling under
+  `/api/s/<CODE>/...` (`sd-` DO prefix) and legacy relay storage under
+  `/api/r/<CODE>/...` (`sr-` prefix; 256 KiB chunks, 64 MB/file, 256 MB/code cap,
+  30-minute alarm). GETs never extend a relay's lifetime.
 - Quality gates: `node smoke.js` → must print `SMOKE PASS` (includes IPA presence +
-  SHA-256 checks) and `node tools/uitest.mjs [url]` → must print `UI TEST PASS`
-  (iPad-emulated headless Chrome: touch taps, real label pickers, real two-tab WebRTC
-  transfer through the live relay, byte-exact downloads, preview, native bridge mock,
-  old-browser guard, zero JS errors; screenshots in `screenshots/`).
+  SHA-256 checks and relay static checks); `node tools/uitest.mjs [url]` → must print
+  `UI TEST PASS` (iPad-emulated headless Chrome: touch taps, real label pickers, real
+  two-tab WebRTC transfer through the live relay, byte-exact downloads, preview, native
+  bridge mock, old-browser redirect to Relay mode, zero JS errors; screenshots in
+  `screenshots/`); `node tools/relaytest.mjs [url]` → must print `RELAY TEST PASS`
+  (17 relay API checks + 32 headless-Chrome checks: iPad 2 iOS 9.3.5 UA tab + modern
+  tab, real touch pickers, 256 KiB multi-chunk upload/download, blob SHA-256 compare,
+  iOS-9 save guidance, Done clears server, old-browser redirect; screenshots in
+  `screenshots/`).
 - Icons: `node tools/make-icons.mjs` (web + iOS 1024 icon).
 - IPA: `powershell -ExecutionPolicy Bypass -File tools\build-ipa.ps1` (GitHub Actions
   macOS → `dist\SwiftDrop.ipa`), then copy it + `.sha256` to `public/`.
 - Local dev: `npx wrangler dev --ip 127.0.0.1 --port 8787`, test against
-  `node tools/uitest.mjs http://127.0.0.1:8787`.
+  `node tools/uitest.mjs http://127.0.0.1:8787` and
+  `node tools/relaytest.mjs http://127.0.0.1:8787`.
 - Deploy: `npx wrangler deploy`.

@@ -1,0 +1,934 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SwiftDrop Relay — for older iPad / iPhone</title>
+<meta name="description" content="SwiftDrop Relay mode for older devices without WebRTC (iPad 2 / iOS 9+). Files pass through the SwiftDrop relay temporarily — max 64 MB per file, deleted after 30 minutes.">
+<meta name="theme-color" content="#0b1220">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SwiftDrop Relay">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.png">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: rgba(0,0,0,0); }
+  html { -webkit-text-size-adjust: 100%; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #0b1220;
+    background-image: -webkit-linear-gradient(top, #14203a 0%, #0b1220 420px);
+    background-image: linear-gradient(to bottom, #14203a 0%, #0b1220 420px);
+    background-repeat: no-repeat;
+    color: #e8eef7;
+    font: 16px/1.45 -apple-system, "Helvetica Neue", "Segoe UI", Arial, sans-serif;
+    padding-bottom: 40px;
+  }
+  a { color: #67e8f9; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 16px 16px 0; }
+  header { padding: 6px 0 14px; border-bottom: 1px solid #22304a; margin-bottom: 16px; }
+  .brand { font-size: 21px; font-weight: 800; letter-spacing: .2px; }
+  .brand span { display: inline-block; margin-left: 6px; padding: 2px 8px; border: 1px solid rgba(34,211,238,.45);
+    border-radius: 99px; color: #22d3ee; font-size: 11px; font-weight: 700; letter-spacing: .5px; vertical-align: 2px; }
+  header p { margin: 6px 0 0; color: #8ea3bf; font-size: 13px; }
+  h1 { font-size: 24px; line-height: 1.25; margin: 8px 0 10px; }
+  h2 { font-size: 17px; margin: 24px 0 10px; }
+  p { margin: 0 0 12px; }
+  .dim { color: #8ea3bf; }
+  .small { font-size: 13px; }
+  .center { text-align: center; }
+  .panel { background: #121a2b; border: 1px solid #22304a; border-radius: 14px; padding: 14px; margin: 0 0 14px; }
+  .notice { background: #121a2b; border: 1px solid #22304a; border-radius: 14px; padding: 12px 14px;
+    color: #b7c7de; font-size: 13px; margin: 0 0 18px; }
+  .notice b { color: #e8eef7; }
+  .warn { color: #fbbf24; }
+  .ok { color: #34d399; }
+  .bad { color: #f87171; }
+  button, .btn, .pick {
+    display: block; width: 100%; min-height: 48px; padding: 12px 16px; margin: 0 0 10px;
+    border-radius: 12px; font-size: 16px; font-weight: 700; text-align: center; cursor: pointer;
+    -webkit-appearance: none; appearance: none; font-family: inherit; line-height: 1.3;
+    text-decoration: none; box-sizing: border-box;
+  }
+  button.primary, .pick.primary { background: #22d3ee; background-image: -webkit-linear-gradient(top, #67e8f9, #22d3ee);
+    background-image: linear-gradient(to bottom, #67e8f9, #22d3ee); color: #06222b; border: none; }
+  button.secondary, .pick.secondary { background: rgba(34,211,238,.08); color: #67e8f9; border: 1px solid rgba(34,211,238,.45); }
+  button.ghost { background: none; color: #b7c7de; border: 1px solid #22304a; }
+  button:disabled { opacity: .5; }
+  button:active, .btn:active, .pick:active { opacity: .82; }
+  .pick { position: relative; overflow: hidden; }
+  .pick input[type=file] {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    opacity: 0; cursor: pointer; font-size: 16px; z-index: 2;
+  }
+  input[type=text] {
+    display: block; width: 100%; min-height: 54px; margin: 0 0 10px; padding: 10px 12px;
+    font: 700 28px/1.2 -apple-system, "Helvetica Neue", Arial, sans-serif; letter-spacing: 8px; text-align: center;
+    text-transform: uppercase; color: #e8eef7; background: #121a2b; border: 1px solid #22304a; border-radius: 12px;
+    outline: none; -webkit-appearance: none; appearance: none;
+  }
+  input[type=text]:focus { border-color: #22d3ee; }
+  .or { text-align: center; color: #8ea3bf; margin: 6px 0 14px; font-size: 13px; }
+  .codeBig { font: 800 46px/1.2 "Courier New", Courier, monospace; letter-spacing: 8px; text-indent: 8px;
+    text-align: center; color: #67e8f9; margin: 4px 0 8px; word-wrap: break-word; }
+  .codeLabel { text-align: center; color: #8ea3bf; font-size: 13px; margin-bottom: 2px; }
+  .card { background: #121a2b; border: 1px solid #22304a; border-radius: 14px; padding: 12px 14px; margin: 0 0 12px; }
+  .fname { font-weight: 700; font-size: 15px; word-break: break-word; }
+  .fmeta { color: #8ea3bf; font-size: 12.5px; margin: 2px 0 4px; }
+  .fstat { font-size: 13.5px; color: #b7c7de; word-break: break-word; }
+  .factions { margin-top: 10px; }
+  .smallbtn { display: inline-block; width: auto; min-height: 44px; margin: 0 8px 6px 0; padding: 10px 16px;
+    font-size: 14.5px; border-radius: 10px; background: rgba(34,211,238,.1); color: #67e8f9;
+    border: 1px solid rgba(34,211,238,.45); text-decoration: none; }
+  .smallbtn.dlbtn { background: #22d3ee; color: #06222b; border: none; }
+  .preview { margin-top: 10px; }
+  .pvimg { display: block; max-width: 100%; height: auto; border-radius: 10px; border: 1px solid #22304a; }
+  .pvvid, audio { display: block; width: 100%; max-width: 100%; margin-bottom: 6px; }
+  .hint { color: #8ea3bf; font-size: 13px; margin-top: 6px; }
+  .tip { color: #8ea3bf; font-size: 12.5px; margin-top: 18px; padding-top: 12px; border-top: 1px solid #22304a; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">SwiftDrop <span>RELAY</span></div>
+    <p>For older iPad / iPhone (iOS 9–14.2) with no WebRTC. <a href="/">Open the main SwiftDrop page</a></p>
+  </header>
+
+  <div class="notice">
+    <b>Relay mode is not peer-to-peer.</b> Files go through the SwiftDrop relay on Cloudflare so this
+    browser can exchange them, and are deleted automatically after <b>30 minutes</b> without activity or
+    when you tap <b>Done</b>. Max <b>64 MB per file</b>. If both devices support WebRTC, use the
+    <a href="/">main SwiftDrop page</a> instead (direct and encrypted).
+  </div>
+
+  <!-- START -->
+  <div id="scrStart">
+    <h1>Send photos &amp; files to or from this device</h1>
+    <p class="dim">Works in Safari on iOS 9 and newer — including iPad 2. Both devices open this Relay page
+      and use the same 6-letter code.</p>
+    <button id="btnCreate" class="primary" type="button">Create a code</button>
+    <div class="or">or join with a code</div>
+    <input id="inCode" type="text" maxlength="6" autocapitalize="characters" autocomplete="off" autocorrect="off"
+           spellcheck="false" placeholder="ABC234" aria-label="6-letter relay code">
+    <button id="btnJoin" class="secondary" type="button">Join with code</button>
+    <div id="startMsg" class="center warn small" style="margin-top:8px"></div>
+    <div class="tip">On iPad / iPhone: tap Share (or the + button in Safari) and choose <b>Add to Home Screen</b>
+      to get a SwiftDrop Relay icon. Codes use letters/numbers without O, 0, 1, I or L.</div>
+  </div>
+
+  <!-- SESSION -->
+  <div id="scrSession" class="hidden">
+    <div class="panel">
+      <div class="codeLabel">Relay code — both devices open this Relay page and use this code</div>
+      <div id="codeView" class="codeBig">------</div>
+      <div id="netMsg" class="center dim small">Connecting to relay…</div>
+    </div>
+
+    <h2>Send</h2>
+    <label class="pick primary" id="lblPickMedia">
+      <span>Choose photos &amp; videos</span>
+      <input type="file" id="pickMedia" accept="image/*,video/*" multiple aria-label="Choose photos and videos">
+    </label>
+    <label class="pick secondary" id="lblPickAny">
+      <span>Choose any file</span>
+      <input type="file" id="pickAny" multiple aria-label="Choose any file">
+    </label>
+    <div id="outList"></div>
+
+    <h2>Receive</h2>
+    <div id="inEmpty" class="dim small">Files sent from the other device appear here automatically.</div>
+    <div id="inList"></div>
+
+    <h2>Done</h2>
+    <button id="btnClear" class="ghost" type="button">Done — delete relay files &amp; leave</button>
+    <div class="tip">On iPad 2 (iOS 9 Safari): tap <b>Receive</b>, then touch and hold a photo and choose
+      <b>Save Image</b> to save it to Photos. Videos can be played here, but iOS 9 Safari cannot save videos
+      or arbitrary downloads — use a newer device / PC for those. <b>Add to Home Screen</b> gives you an icon
+      for this page.</div>
+  </div>
+</div>
+
+<script type="text/javascript">
+(function () {
+  "use strict";
+
+  var CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // same alphabet as the main page (no O/0/1/I/L)
+  var ID_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
+  var CHUNK = 262144;                     // 256 KiB per chunk (same as the relay server)
+  var MAX_FILE = 64 * 1024 * 1024;        // 64 MiB per file
+  var POLL_MS = 2000;
+
+  var UA = navigator.userAgent || "";
+  var IOS_VER = (function () {
+    var m = /OS (\d+)_(\d+)/.exec(UA);
+    if (!m) return 0;
+    return parseInt(m[1], 10) + parseInt(m[2], 10) / 100;
+  })();
+  var CAN_DOWNLOAD = ("download" in document.createElement("a")) && !(IOS_VER > 0 && IOS_VER < 13);
+
+  var code = "";
+  var myId = getClientId();
+  var pollTimer = null;
+  var polling = false;
+  var known = {};       // file ids already shown in the Receive list
+  var outItems = [];    // files queued/uploaded by this device
+  var inItems = [];     // files received / being received from the other device
+  var uploading = false;
+  var blobUrls = [];
+  var netMsg = "";
+  var sessionSeq = 0;
+
+  function $(id) { return document.getElementById(id); }
+
+  function on(el, ev, fn) {
+    if (!el) return;
+    if (el.addEventListener) el.addEventListener(ev, fn, false);
+    else if (el.attachEvent) el.attachEvent("on" + ev, fn);
+  }
+
+  function setText(el, text) {
+    if (!el) return;
+    if ("textContent" in el) el.textContent = text;
+    else el.innerText = text;
+  }
+
+  function clear(el) {
+    while (el && el.firstChild) el.removeChild(el.firstChild);
+  }
+
+  function show(el, visible) {
+    if (!el) return;
+    if (visible) el.className = el.className.replace(/\bhidden\b/g, "").replace(/^\s+|\s+$/g, "");
+    else if (!/\bhidden\b/.test(el.className)) el.className = (el.className ? el.className + " " : "") + "hidden";
+  }
+
+  function make(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) setText(e, text);
+    return e;
+  }
+
+  function makeBtn(label, cls, handler) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = cls;
+    setText(b, label);
+    on(b, "click", handler);
+    return b;
+  }
+
+  function trimStr(s) {
+    return String(s == null ? "" : s).replace(/^\s+|\s+$/g, "");
+  }
+
+  function randChars(alphabet, n) {
+    var out = "", i, arr;
+    var c = window.crypto || window.msCrypto;
+    if (c && c.getRandomValues) {
+      try {
+        arr = new Uint8Array(n);
+        c.getRandomValues(arr);
+        for (i = 0; i < n; i++) out += alphabet.charAt(arr[i] % alphabet.length);
+        return out;
+      } catch (e) { /* fall through to Math.random */ }
+    }
+    for (i = 0; i < n; i++) out += alphabet.charAt(Math.floor(Math.random() * alphabet.length));
+    return out;
+  }
+
+  function genCode() { return randChars(CODE_ALPHABET, 6); }
+  function newFileId() { return randChars(ID_ALPHABET, 16); }
+
+  function getClientId() {
+    var key = "swiftdrop.relay.client";
+    var v = "";
+    try { v = window.sessionStorage.getItem(key) || ""; } catch (e) { v = ""; }
+    if (!/^[a-z0-9]{6,24}$/.test(v)) {
+      v = randChars(ID_ALPHABET, 16);
+      try { window.sessionStorage.setItem(key, v); } catch (e) { /* private mode */ }
+    }
+    return v;
+  }
+
+  function validCode(s) {
+    s = String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (s.length !== 6) return "";
+    for (var i = 0; i < s.length; i++) {
+      if (CODE_ALPHABET.indexOf(s.charAt(i)) < 0) return "";
+    }
+    return s;
+  }
+
+  function formatBytes(n) {
+    if (!isFinite(n) || n <= 0) return "0 B";
+    if (n < 1024) return Math.round(n) + " B";
+    var u = ["KB", "MB", "GB"], v = n / 1024, i = 0;
+    while (v >= 1024 && i < u.length - 1) { v = v / 1024; i++; }
+    return (v >= 100 ? Math.round(v) : v.toFixed(1)) + " " + u[i];
+  }
+
+  function timeAgo(ts) {
+    var sec = Math.floor((new Date().getTime() - ts) / 1000);
+    if (!ts || sec < 45) return "just now";
+    if (sec < 3600) return Math.max(1, Math.floor(sec / 60)) + " min ago";
+    return Math.floor(sec / 3600) + " h ago";
+  }
+
+  function safeName(name) {
+    var s = String(name == null ? "" : name).replace(/[\u0000-\u001f\u007f]/g, "");
+    s = trimStr(s);
+    if (!s) s = "file";
+    if (s.length > 180) {
+      var dot = s.lastIndexOf(".");
+      var ext = dot > 0 ? s.substring(dot) : "";
+      if (ext.length > 40) ext = "";
+      s = s.substring(0, 180 - ext.length) + ext;
+    }
+    return s;
+  }
+
+  function safeType(type) {
+    var t = String(type == null ? "" : type).replace(/[\u0000-\u001f\u007f]/g, "").substring(0, 120);
+    return t || "application/octet-stream";
+  }
+
+  function api(rest, cacheBust) {
+    var u = "/api/r/" + encodeURIComponent(code) + "/" + rest;
+    if (cacheBust) {
+      u += (u.indexOf("?") >= 0 ? "&" : "?") + "_=" + (new Date()).getTime() + "_" + Math.floor(Math.random() * 1000000);
+    }
+    return u;
+  }
+
+  // One XHR helper, ES5 only (Safari 9 has XHR2 but no fetch()).
+  function request(method, url, body, contentType, responseType, cb) {
+    var x = new XMLHttpRequest();
+    var done = false;
+    function finish(err, res) {
+      if (done) return;
+      done = true;
+      cb(err, res);
+    }
+    try {
+      x.open(method, url, true);
+      if (responseType) x.responseType = responseType;
+      if (contentType) x.setRequestHeader("Content-Type", contentType);
+      try { x.setRequestHeader("Cache-Control", "no-cache"); } catch (e) { /* ignore */ }
+    } catch (e) {
+      finish(new Error("Could not start request"));
+      return;
+    }
+    x.onreadystatechange = function () {
+      if (x.readyState !== 4) return;
+      if (x.status >= 200 && x.status < 300) {
+        finish(null, x.response);
+        return;
+      }
+      var msg = "HTTP " + x.status;
+      if (x.status === 0) {
+        msg = "Network error — check Wi-Fi";
+      } else if (!responseType || responseType === "text") {
+        var t = "";
+        try { t = x.responseText || ""; } catch (e2) { t = ""; }
+        if (t) msg = t;
+      }
+      finish(new Error(msg));
+    };
+    x.onerror = function () { finish(new Error("Network error — check Wi-Fi")); };
+    x.ontimeout = function () { finish(new Error("Request timed out")); };
+    try { x.send(body || null); }
+    catch (e3) { finish(new Error("Network error — check Wi-Fi")); }
+  }
+
+  function makeBlobUrl(blob) {
+    var U = window.URL || window.webkitURL;
+    if (U && U.createObjectURL) {
+      try { return U.createObjectURL(blob); } catch (e) { return ""; }
+    }
+    return "";
+  }
+
+  function revokeBlobUrls() {
+    var U = window.URL || window.webkitURL;
+    for (var i = 0; i < blobUrls.length; i++) {
+      try { if (U && U.revokeObjectURL) U.revokeObjectURL(blobUrls[i]); } catch (e) { /* ignore */ }
+    }
+    blobUrls = [];
+  }
+
+  function cleanupRemote(activeCode, fid, cb) {
+    // Best-effort removal of a partial/failed upload (the server also expires it in 30 min).
+    request("DELETE", "/api/r/" + encodeURIComponent(activeCode) + "/file/" + fid, null, null, null, function () {
+      if (cb) cb();
+    });
+  }
+
+  /* ===================== upload (send) ===================== */
+
+  function outStatusText(it) {
+    if (it.status === "queued") return "Waiting…";
+    if (it.status === "uploading") {
+      if (it.size === 0) return "Finishing…";
+      var pct = Math.floor(it.sentBytes / it.size * 100);
+      if (pct > 100) pct = 100;
+      return "Uploading… " + pct + "% (" + formatBytes(it.sentBytes) + " of " + formatBytes(it.size) + ")";
+    }
+    if (it.status === "done") return "Sent ✓";
+    if (it.status === "cancelled") return "Cancelled";
+    if (it.status === "error") return it.error || "Upload failed";
+    return "";
+  }
+
+  function renderOut() {
+    var list = $("outList");
+    clear(list);
+    for (var i = 0; i < outItems.length; i++) {
+      var it = outItems[i];
+      var card = make("div", "card");
+      card.appendChild(make("div", "fname", it.name));
+      card.appendChild(make("div", "fmeta", formatBytes(it.size)));
+      var st = make("div", "fstat" + (it.status === "done" ? " ok" : (it.status === "error" ? " bad" : "")), outStatusText(it));
+      it.statusEl = st;
+      card.appendChild(st);
+      var actions = make("div", "factions");
+      (function (item) {
+        if (item.status === "queued") {
+          actions.appendChild(makeBtn("Cancel", "smallbtn", function () {
+            item.cancelled = true;
+            item.status = "cancelled";
+            renderOut();
+          }));
+        } else if (item.status === "uploading") {
+          actions.appendChild(makeBtn("Cancel", "smallbtn", function () {
+            item.cancelled = true;
+            setText(item.statusEl, "Cancelling…");
+          }));
+        } else if (item.status === "error" && item.retryable) {
+          actions.appendChild(makeBtn("Retry", "smallbtn", function () {
+            if (item.status !== "error" || !item.retryable) return;
+            item.status = "queued";
+            item.cancelled = false;
+            item.error = "";
+            item.progress = 0;
+            item.sentBytes = 0;
+            renderOut();
+            processQueue();
+          }));
+        }
+      })(it);
+      if (actions.firstChild) card.appendChild(actions);
+      list.appendChild(card);
+    }
+  }
+
+  function addFiles(files) {
+    if (!files || !files.length) return;
+    for (var i = 0; i < files.length; i++) {
+      var f = files[i];
+      var item = {
+        id: newFileId(),
+        name: safeName(f.name),
+        size: typeof f.size === "number" ? f.size : 0,
+        type: safeType(f.type),
+        file: f,
+        status: "queued",
+        progress: 0,
+        sentBytes: 0,
+        error: "",
+        cancelled: false,
+        retryable: false,
+        statusEl: null
+      };
+      if (item.size > MAX_FILE) {
+        item.status = "error";
+        item.error = "Too big for relay mode — max 64 MB per file";
+        item.retryable = false;
+      }
+      outItems.push(item);
+    }
+    renderOut();
+    processQueue();
+  }
+
+  function processQueue() {
+    if (uploading || !code) return;
+    var next = null;
+    for (var i = 0; i < outItems.length; i++) {
+      if (outItems[i].status === "queued") { next = outItems[i]; break; }
+    }
+    if (!next) return;
+    uploading = true;
+    startUpload(next);
+  }
+
+  function startUpload(item) {
+    item.cancelled = false;
+    item.retryable = false;
+    item.status = "uploading";
+    item.progress = 0;
+    item.sentBytes = 0;
+    item.error = "";
+    renderOut();
+
+    var chunks = Math.ceil(item.size / CHUNK);
+    var activeCode = code;
+    var mySeq = sessionSeq;
+
+    function metaBody(done) {
+      return JSON.stringify({
+        id: item.id,
+        name: item.name,
+        size: item.size,
+        type: item.type,
+        chunks: chunks,
+        done: done,
+        from: myId,
+        ts: (new Date()).getTime()
+      });
+    }
+
+    function putMeta(done, cb) {
+      request("PUT", "/api/r/" + encodeURIComponent(activeCode) + "/file", metaBody(done), "application/json", null, cb);
+    }
+
+    function stopWith(status, message, retryable) {
+      cleanupRemote(activeCode, item.id, function () {
+        if (mySeq !== sessionSeq) { return; }
+        item.status = status;
+        item.error = message || "";
+        item.retryable = !!retryable;
+        uploading = false;
+        renderOut();
+        processQueue();
+      });
+    }
+
+    putMeta(false, function (err) {
+      if (mySeq !== sessionSeq) return;
+      if (err) { stopWith("error", "Upload failed: " + err.message, true); return; }
+
+      var index = 0;
+      function nextChunk() {
+        if (mySeq !== sessionSeq) return;
+        if (item.cancelled) { stopWith("cancelled", "", false); return; }
+        if (index >= chunks) {
+          putMeta(true, function (err2) {
+            if (mySeq !== sessionSeq) return;
+            if (err2) { stopWith("error", "Upload failed: " + err2.message, true); return; }
+            item.status = "done";
+            item.progress = chunks;
+            item.sentBytes = item.size;
+            uploading = false;
+            renderOut();
+            processQueue();
+          });
+          return;
+        }
+        var start = index * CHUNK;
+        var end = Math.min(item.size, start + CHUNK);
+        var slice;
+        try {
+          slice = item.file.slice ? item.file.slice(start, end) : item.file.webkitSlice(start, end);
+        } catch (e) {
+          stopWith("error", "Upload failed: cannot read this file", true);
+          return;
+        }
+        var fr = new FileReader();
+        fr.onload = function () {
+          if (mySeq !== sessionSeq) return;
+          if (item.cancelled) { nextChunk(); return; }
+          var chunkUrl = "/api/r/" + encodeURIComponent(activeCode) + "/c-" + item.id + "-" + index;
+          request("PUT", chunkUrl, fr.result, "application/octet-stream", null, function (uerr) {
+            if (mySeq !== sessionSeq) return;
+            if (uerr) { stopWith("error", "Upload failed: " + uerr.message, true); return; }
+            index++;
+            item.progress = index;
+            item.sentBytes = Math.min(item.size, index * CHUNK);
+            if (item.statusEl) setText(item.statusEl, outStatusText(item));
+            nextChunk();
+          });
+        };
+        fr.onerror = function () {
+          if (mySeq !== sessionSeq) return;
+          stopWith("error", "Upload failed: cannot read this file", true);
+        };
+        try { fr.readAsArrayBuffer(slice); }
+        catch (e2) { stopWith("error", "Upload failed: cannot read this file", true); }
+      }
+      nextChunk();
+    });
+  }
+
+  /* ===================== download (receive) ===================== */
+
+  function kindOf(type) {
+    if (type.indexOf("image/") === 0) return "image";
+    if (type.indexOf("video/") === 0) return "video";
+    if (type.indexOf("audio/") === 0) return "audio";
+    return "file";
+  }
+
+  function inStatusText(it) {
+    var m = it.meta;
+    if (it.status === "new") return "New file — tap Receive to download it.";
+    if (it.status === "downloading") {
+      var pct = m.size > 0 ? Math.floor(it.sentBytes / m.size * 100) : 100;
+      if (pct > 100) pct = 100;
+      return "Receiving… " + pct + "% (" + formatBytes(it.sentBytes) + " of " + formatBytes(m.size) + ")";
+    }
+    if (it.status === "done") return "Received ✓";
+    if (it.status === "error") return it.error || "Download failed";
+    return "";
+  }
+
+  function renderIn() {
+    var list = $("inList");
+    clear(list);
+    if (!inItems.length) {
+      show($("inEmpty"), true);
+      return;
+    }
+    show($("inEmpty"), false);
+    for (var i = 0; i < inItems.length; i++) {
+      var it = inItems[i];
+      var m = it.meta;
+      var card = make("div", "card");
+      card.appendChild(make("div", "fname", m.name));
+      card.appendChild(make("div", "fmeta", formatBytes(m.size) + (m.ts ? " · " + timeAgo(m.ts) : "")));
+      var st = make("div", "fstat" + (it.status === "done" ? " ok" : (it.status === "error" ? " bad" : "")), inStatusText(it));
+      it.statusEl = st;
+      card.appendChild(st);
+
+      if (it.status === "new" || it.status === "error") {
+        var actions = make("div", "factions");
+        (function (item) {
+          actions.appendChild(makeBtn(it.status === "error" ? "Try again" : "Receive", "smallbtn", function () {
+            startReceive(item);
+          }));
+        })(it);
+        card.appendChild(actions);
+      } else if (it.status === "downloading") {
+        var actions2 = make("div", "factions");
+        (function (item) {
+          actions2.appendChild(makeBtn("Cancel", "smallbtn", function () {
+            item.cancelled = true;
+            setText(item.statusEl, "Cancelling…");
+          }));
+        })(it);
+        card.appendChild(actions2);
+      } else if (it.status === "done") {
+        var kind = kindOf(m.type);
+        var preview = make("div", "preview");
+        if (kind === "image") {
+          var img = document.createElement("img");
+          img.className = "pvimg";
+          img.alt = m.name;
+          img.src = it.url;
+          preview.appendChild(img);
+          preview.appendChild(make("div", "hint", "Touch and hold the photo, then choose Save Image to save it to Photos."));
+        } else if (kind === "video") {
+          var vid = document.createElement("video");
+          vid.className = "pvvid";
+          vid.controls = true;
+          vid.setAttribute("playsinline", "");
+          vid.setAttribute("webkit-playsinline", "");
+          vid.src = it.url;
+          preview.appendChild(vid);
+          preview.appendChild(make("div", "hint", "Tap play to watch. " + (CAN_DOWNLOAD ? "Use Download / Save below to keep the original video." : "On iOS 9 Safari a video plays here but cannot be saved to Photos from the browser — save it on a newer device or PC.")));
+        } else if (kind === "audio") {
+          var aud = document.createElement("audio");
+          aud.controls = true;
+          aud.src = it.url;
+          preview.appendChild(aud);
+        } else {
+          preview.appendChild(make("div", "hint", CAN_DOWNLOAD ? "File received — use Download / Save below." : "File received. This browser can preview some files (text, PDF, images) via Open preview, but iOS 9 Safari cannot save arbitrary downloads — use a newer device or PC for that."));
+        }
+        card.appendChild(preview);
+
+        var acts = make("div", "factions");
+        if (CAN_DOWNLOAD) {
+          var dl = document.createElement("a");
+          dl.className = "smallbtn dlbtn";
+          dl.href = it.url;
+          dl.setAttribute("download", m.name);
+          setText(dl, "Download / Save");
+          acts.appendChild(dl);
+        }
+        if (kind !== "image" && kind !== "video" && kind !== "audio") {
+          var op = document.createElement("a");
+          op.className = "smallbtn dlbtn";
+          op.href = it.url;
+          op.target = "_blank";
+          op.setAttribute("rel", "noopener");
+          setText(op, "Open preview");
+          acts.appendChild(op);
+        }
+        if (acts.firstChild) card.appendChild(acts);
+      }
+      list.appendChild(card);
+    }
+  }
+
+  function startReceive(item) {
+    var m = item.meta;
+    item.cancelled = false;
+    item.status = "downloading";
+    item.error = "";
+    item.progress = 0;
+    item.sentBytes = 0;
+    renderIn();
+
+    var activeCode = code;
+    var mySeq = sessionSeq;
+    var parts = [];
+    var index = 0;
+
+    function fail(message) {
+      if (mySeq !== sessionSeq) return;
+      item.status = "error";
+      item.error = message;
+      item.url = "";
+      renderIn();
+    }
+
+    function next() {
+      if (mySeq !== sessionSeq) return;
+      if (item.cancelled) { fail("Cancelled."); return; }
+      if (index >= m.chunks) {
+        var blob;
+        try { blob = new Blob(parts, { type: m.type || "application/octet-stream" }); }
+        catch (e) { fail("Could not assemble this file in this browser (it may be too large for memory)."); return; }
+        var u = makeBlobUrl(blob);
+        if (!u) { fail("This browser cannot create a preview link for the file."); return; }
+        blobUrls.push(u);
+        item.blob = blob;
+        item.url = u;
+        item.status = "done";
+        renderIn();
+        return;
+      }
+      var chunkUrl = "/api/r/" + encodeURIComponent(activeCode) + "/c-" + m.id + "-" + index + "?_=" + (new Date()).getTime() + "_" + Math.floor(Math.random() * 1000000);
+      request("GET", chunkUrl, null, null, "arraybuffer", function (err, buf) {
+        if (mySeq !== sessionSeq) return;
+        if (item.cancelled) { fail("Cancelled."); return; }
+        if (err) {
+          if (/404|not found/i.test(err.message)) {
+            fail("This file expired or was removed from the relay. Ask the sender to send it again.");
+          } else {
+            fail("Download failed: " + err.message);
+          }
+          return;
+        }
+        if (!buf || typeof buf.byteLength !== "number") {
+          fail("Download failed — empty response.");
+          return;
+        }
+        parts.push(buf);
+        index++;
+        item.progress = index;
+        item.sentBytes += buf.byteLength;
+        if (item.sentBytes > m.size) item.sentBytes = m.size;
+        if (item.statusEl) setText(item.statusEl, inStatusText(item));
+        next();
+      });
+    }
+    next();
+  }
+
+  /* ===================== session / polling ===================== */
+
+  function setNet(text) {
+    if (text === netMsg) return;
+    netMsg = text;
+    setText($("netMsg"), text);
+  }
+
+  function poll() {
+    if (!code || polling) return;
+    polling = true;
+    var activeCode = code;
+    var mySeq = sessionSeq;
+    request("GET", "/api/r/" + encodeURIComponent(activeCode) + "/idx?_=" + (new Date()).getTime() + "_" + Math.floor(Math.random() * 1000000), null, null, "text", function (err, text) {
+      if (mySeq !== sessionSeq) return;
+      polling = false;
+      if (err) {
+        setNet("Relay unreachable — " + err.message + ". Retrying…");
+        return;
+      }
+      setNet("Connected — files are deleted after 30 minutes without activity.");
+      var list;
+      try { list = JSON.parse(text || "[]"); } catch (e) { list = []; }
+      if (!list || typeof list.length !== "number") list = [];
+      var present = {};
+      var changed = false;
+      for (var i = 0; i < list.length; i++) {
+        var m = list[i];
+        if (!m || !m.id) continue;
+        present[m.id] = true;
+        if (m.done !== true) continue;
+        if (m.from === myId) continue;
+        if (!known[m.id]) {
+          known[m.id] = true;
+          inItems.push({
+            meta: m,
+            status: "new",
+            error: "",
+            progress: 0,
+            sentBytes: 0,
+            url: "",
+            blob: null,
+            statusEl: null,
+            cancelled: false
+          });
+          changed = true;
+        }
+      }
+      for (var j = 0; j < inItems.length; j++) {
+        var it = inItems[j];
+        if (it.status === "new" && !present[it.meta.id]) {
+          it.status = "error";
+          it.error = "Expired or removed from the relay. Ask the sender to send it again.";
+          changed = true;
+        }
+      }
+      if (changed) renderIn();
+    });
+  }
+
+  function startPolling() {
+    stopPolling();
+    poll();
+    pollTimer = setInterval(poll, POLL_MS);
+  }
+
+  function stopPolling() {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }
+
+  function enterSession(newCode) {
+    sessionSeq++;
+    code = newCode;
+    known = {};
+    outItems = [];
+    inItems = [];
+    uploading = false;
+    polling = false;
+    netMsg = "";
+    blobUrls = [];
+    $("startMsg") && setText($("startMsg"), "");
+    setText($("codeView"), code);
+    setText($("netMsg"), "Connecting to relay…");
+    show($("scrStart"), false);
+    show($("scrSession"), true);
+    renderOut();
+    renderIn();
+    try {
+      if (window.location.hash !== "#" + code) window.location.hash = "#" + code;
+    } catch (e) { /* ignore */ }
+    startPolling();
+  }
+
+  function showStart(msg) {
+    show($("scrSession"), false);
+    show($("scrStart"), true);
+    setText($("startMsg"), msg || "");
+  }
+
+  function leaveSession() {
+    if (!code) return;
+    var yes = true;
+    try { yes = window.confirm("Delete the relay files and leave this session?"); }
+    catch (e) { yes = true; }
+    if (!yes) return;
+    var activeCode = code;
+    var delUrl = "/api/r/" + encodeURIComponent(activeCode) + "/clear";
+    stopPolling();
+    for (var i = 0; i < outItems.length; i++) outItems[i].cancelled = true;
+    sessionSeq++;
+    code = "";
+    uploading = false;
+    known = {};
+    outItems = [];
+    inItems = [];
+    polling = false;
+    revokeBlobUrls();
+    try { window.location.hash = ""; } catch (e) { /* ignore */ }
+    showStart("Leaving…");
+    request("DELETE", delUrl, null, null, null, function (err) {
+      setText($("startMsg"), err
+        ? "Left this session. The relay copy could not be deleted right now — it expires automatically within 30 minutes."
+        : "Relay files deleted. Session closed.");
+    });
+  }
+
+  function getQueryCode() {
+    var q = window.location.search || "";
+    if (q.charAt(0) === "?") q = q.substring(1);
+    if (!q) return "";
+    var parts = q.split("&");
+    for (var i = 0; i < parts.length; i++) {
+      var kv = parts[i].split("=");
+      if (kv[0] === "code" && kv[1]) {
+        try { return decodeURIComponent(kv[1].replace(/\+/g, " ")); } catch (e) { return kv[1]; }
+      }
+    }
+    return "";
+  }
+
+  /* ===================== wiring ===================== */
+
+  on($("btnCreate"), "click", function () {
+    setText($("startMsg"), "");
+    enterSession(genCode());
+  });
+
+  on($("btnJoin"), "click", function () {
+    var c = validCode($("inCode").value);
+    if (!c) {
+      setText($("startMsg"), "Enter the 6-character code shown on the other device (no O, 0, 1, I or L).");
+      try { $("inCode").focus(); } catch (e) { /* ignore */ }
+      return;
+    }
+    setText($("startMsg"), "");
+    enterSession(c);
+  });
+
+  on($("inCode"), "input", function () {
+    var v = String($("inCode").value || "").toUpperCase();
+    if (v !== $("inCode").value) $("inCode").value = v;
+  });
+
+  on($("inCode"), "keydown", function (e) {
+    var k = e.keyCode || e.which;
+    if (k === 13) {
+      if (e.preventDefault) e.preventDefault();
+      $("btnJoin").click();
+    }
+  });
+
+  var pickMedia = $("pickMedia");
+  var pickAny = $("pickAny");
+  on(pickMedia, "change", function () {
+    addFiles(pickMedia.files);
+    try { pickMedia.value = ""; } catch (e) { /* ignore */ }
+  });
+  on(pickAny, "change", function () {
+    addFiles(pickAny.files);
+    try { pickAny.value = ""; } catch (e) { /* ignore */ }
+  });
+
+  on($("btnClear"), "click", leaveSession);
+
+  // Resume from ?code=XXXXXX or #XXXXXX (survives Safari tab reloads on memory-tight iPads).
+  var initialCode = validCode(getQueryCode() || String(window.location.hash || "").replace(/^#/, ""));
+  if (initialCode) enterSession(initialCode);
+})();
+</script>
+</body>
+</html>

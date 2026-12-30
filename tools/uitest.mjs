@@ -571,7 +571,8 @@ async function main() {
     return c && c.querySelector('.nm').textContent === 'big-video.bin' && c.querySelector('[data-save]') && /Ready/.test(c.querySelector('.st').textContent);
   })()`, 45000, 250));
 
-  const dlBeforeNative = fs.readdirSync(DL).length;
+  const dlList = () => fs.readdirSync(DL).filter(f => !f.endsWith('.crdownload')).sort().join('|');
+  const dlBeforeNative = dlList();
   await touchTap(J2, '#rf1 [data-save]');
   ok('[native] Save shows "Opening share sheet…" while streaming', await J2.until(`['Opening share sheet…', 'Shared'].includes(document.querySelector('#rf1 .st').textContent)`, 4000), await J2.ev("[...document.querySelectorAll('#rf1 .st')].map(x => x.textContent).join()"));
   const bridged = await J2.until("window.__native.done !== null", 15000, 150);
@@ -582,15 +583,14 @@ async function main() {
   ok('[native] reassembled bytes match the original (SHA-256)', nat.done && nat.done.sha === sha(bigBuf), (nat.done && nat.done.sha) + ' vs ' + sha(bigBuf));
   ok('[native] bridge receives no abort/unknown messages', nat.errors.length === 0, JSON.stringify(nat.errors));
   ok('[native] card status becomes Shared', await J2.until("document.querySelector('#rf1 .st').textContent === 'Shared'", 5000), await J2.ev("document.querySelector('#rf1 .st').textContent"));
-  ok('[native] no browser download is triggered when the bridge is present', fs.readdirSync(DL).length === dlBeforeNative, 'downloads: ' + fs.readdirSync(DL).join(','));
+  ok('[native] no browser download is triggered when the bridge is present', dlList() === dlBeforeNative, 'downloads before: ' + dlBeforeNative + ' / after: ' + dlList());
   await J2.shot('native-shared.png');
 
-  /* ---------- 8. old-browser guard: no RTCPeerConnection ---------- */
-  const OLD = await openTab('OLD', { script: "(function(){ try { Object.defineProperty(window, 'RTCPeerConnection', { value: undefined, configurable: true }); } catch (e) { window.RTCPeerConnection = undefined; } })();" });
+  /* ---------- 8. old-browser guard: no RTCPeerConnection → Relay mode ---------- */
+  const OLD = await openTab('OLD', { script: "(function(){ try { Object.defineProperty(window, 'RTCPeerConnection', { value: undefined, configurable: true }); Object.defineProperty(window, 'webkitRTCPeerConnection', { value: undefined, configurable: true }); } catch (e) { window.RTCPeerConnection = undefined; } })();" });
   await OLD.navigate(BASE + '/');
-  await touchTap(OLD, '#btnCreate');
-  ok('old browser: tapping Create shows the upgrade banner', await OLD.until("!document.querySelector('#oldBanner').classList.contains('hidden')", 3000));
-  ok('old browser: stays on the home screen (no dead session)', await OLD.ev("!document.querySelector('#scr-home').classList.contains('hidden') && document.querySelector('#scr-host').classList.contains('hidden')"));
+  ok('old browser: main page redirects to Relay mode', await OLD.until("(location.pathname === '/relay' || location.pathname === '/relay.html') && document.querySelector('#scrStart') && !document.querySelector('#scrStart').classList.contains('hidden')", 5000), await OLD.ev('location.pathname'));
+  ok('old browser: Relay page loaded (not the dead WebRTC app)', await OLD.ev("!!document.querySelector('#btnCreate') && !!document.querySelector('.notice') && !document.querySelector('#scrSession') || document.querySelector('#scrSession').classList.contains('hidden')"));
   await OLD.shot('ipad-oldbrowser.png');
 
   /* ---------- 9. JavaScript errors across every tab ---------- */
