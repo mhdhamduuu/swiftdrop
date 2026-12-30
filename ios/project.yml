@@ -1,0 +1,43 @@
+name: SwiftDrop
+options:
+  bundleIdPrefix: com.mhdhamduuu
+  deploymentTarget:
+    iOS: "14.3"
+  createIntermediateGroups: true
+  groupSortPosition: top
+  xcodeVersion: "16.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "14.3"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    CLANG_ENABLE_MODULES: YES
+
+targets:
+  SwiftDrop:
+    type: application
+    platform: iOS
+    deploymentTarget: "14.3"
+    sources:
+      - path: SwiftDrop/Sources
+      - path: SwiftDrop/Assets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mhdhamduuu.swiftdrop
+        PRODUCT_NAME: SwiftDrop
+        INFOPLIST_FILE: SwiftDrop/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
+        ONLY_ACTIVE_ARCH: NO
+        ENABLE_MODULE_VERIFIER: NO
+        SWIFT_COMPILATION_MODE: wholemodule
+    scheme:
+      gatherCoverageData: false
+      testTargets: []

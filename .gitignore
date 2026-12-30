@@ -1,0 +1,11 @@
+.DS_Store
+xcuserdata/
+DerivedData/
+build/
+Payload/
+*.xcuserstate
+dist/
+screenshots/
+.wrangler/
+ios/SwiftDrop.xcodeproj/
+node_modules/

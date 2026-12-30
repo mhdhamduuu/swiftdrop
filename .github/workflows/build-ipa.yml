@@ -1,0 +1,104 @@
+name: Build SwiftDrop IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "public/*.ipa"
+      - "screenshots/**"
+      - "dist/**"
+
+permissions:
+  contents: read
+
+jobs:
+  build-ipa:
+    name: Build SwiftDrop.ipa (unsigned)
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build unsigned app (iPhone + iPad, arm64)
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project SwiftDrop.xcodeproj \
+            -scheme SwiftDrop \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Verify bundle
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          APP="build/Build/Products/Release-iphoneos/SwiftDrop.app"
+          test -d "$APP"
+          test -f "$APP/Info.plist"
+          test -f "$APP/SwiftDrop"
+          echo "--- built app ---"
+          ls -la "$APP"
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
+          MIN_OS=$(/usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP/Info.plist")
+          FAM0=$(/usr/libexec/PlistBuddy -c "Print :UIDeviceFamily:0" "$APP/Info.plist")
+          FAM1=$(/usr/libexec/PlistBuddy -c "Print :UIDeviceFamily:1" "$APP/Info.plist")
+          echo "bundle id:    $BUNDLE_ID"
+          echo "minimum OS:   $MIN_OS"
+          echo "families:     $FAM0, $FAM1"
+          test "$BUNDLE_ID" = "com.mhdhamduuu.swiftdrop"
+          test "$MIN_OS" = "14.3"
+          test "$FAM0" = "1"
+          test "$FAM1" = "2"
+          test -f "$APP/Assets.car"
+          ICONS=$(find "$APP" -maxdepth 1 -name 'AppIcon*.png' | wc -l | tr -d ' ')
+          echo "app icon pngs: $ICONS"
+          test "$ICONS" -ge 1
+          lipo -archs "$APP/SwiftDrop"
+          du -sh "$APP"
+
+      - name: Package IPA
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          APP="build/Build/Products/Release-iphoneos/SwiftDrop.app"
+          rm -rf Payload SwiftDrop.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry SwiftDrop.ipa Payload
+          shasum -a 256 SwiftDrop.ipa | tee SwiftDrop.ipa.sha256
+          ls -lh SwiftDrop.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: SwiftDrop-ipa
+          path: |
+            ios/SwiftDrop.ipa
+            ios/SwiftDrop.ipa.sha256
+          if-no-files-found: error
+          retention-days: 90
